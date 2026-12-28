@@ -93,7 +93,10 @@ object ShizukuFreeformLauncher {
 
     /** Binds the user service once; waits up to [BIND_WAIT_MS] for the first connect. */
     private fun obtainService(context: Context): IFreeformShellService? {
-        service?.let { return it }
+        // Plain local read instead of `service?.let { return it }`: no non-local
+        // return inside a lambda and no `it` ambiguity.
+        val existing = service
+        if (existing != null) return existing
         if (!bindAttempted) {
             bindAttempted = true
             val args = Shizuku.UserServiceArgs(
@@ -125,13 +128,17 @@ object ShizukuFreeformLauncher {
         val svc = obtainService(context) ?: return false
         val cmd = "am start --user 0 --windowingMode $FREEFORM_WINDOWING_MODE -n ${comp.flattenToString()}"
         return try {
-            val exit = executor.submit(Callable { svc.amStart(cmd) })
+            // amStart() is an AIDL method returning Int; Callable<Int> keeps the
+            // future's value typed as Int so the check below is a real Int
+            // comparison (exit == 0), never a Unit == Int mismatch.
+            val exitCode: Int = executor
+                .submit(Callable<Int> { svc.amStart(cmd) })
                 .get(COMMAND_TIMEOUT_S, TimeUnit.SECONDS)
-            if (exit == 0) {
+            if (exitCode == 0) {
                 Log.i(TAG, "launch path=SHIZUKU_FREEFORM pkg=$pkg")
                 true
             } else {
-                Log.w(TAG, "shizuku am start exit=$exit")
+                Log.w(TAG, "shizuku am start exit=$exitCode")
                 false
             }
         } catch (t: Throwable) {

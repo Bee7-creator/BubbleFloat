@@ -19,6 +19,11 @@ android {
 
     buildFeatures {
         buildConfig = true
+        // Required: IFreeformShellService.aidl is compiled only when this flag is
+        // on. Without it the AIDL stub class is never generated and Kotlin
+        // compilation of FreeformShellService.kt / ShizukuFreeformLauncher.kt
+        // fails with unresolved references (the :app:compileDebugKotlin red build).
+        aidl = true
     }
 
     buildTypes {

@@ -9,15 +9,23 @@ import java.util.concurrent.TimeUnit
  * with the server identity (shell via wireless debugging / ADB, or root if the
  * user started Shizuku with root - the app itself never calls root).
  *
- * Follows the official Shizuku user-service pattern:
- * - extends the AIDL Stub;
- * - has a default constructor (older Shizuku) and a Context constructor (v13+);
- * - implements the reserved destroy() transaction (16777114) for cleanup.
+ * Follows the official Shizuku 13.1.5 user-service pattern:
+ * - extends the AIDL Stub generated from IFreeformShellService.aidl
+ *   (generated only when buildFeatures { aidl = true } is set in Gradle);
+ * - offers a default constructor (older Shizuku) AND a Context constructor
+ *   (Shizuku v13+ UserService reflects on the Context constructor first);
+ * - implements the reserved destroy() transaction (16777114) for cleanup;
+ * - amStart(...) returns the exact Int exit code of the shell command.
  */
-class FreeformShellService : IFreeformShellService.Stub() {
+class FreeformShellService : IFreeformShellService.Stub {
 
-    /** Shizuku v13+ tries this constructor first. */
-    constructor(context: Context?) : this()
+    /** Older Shizuku versions instantiate the service via the default constructor. */
+    @Suppress("unused")
+    constructor() : super()
+
+    /** Shizuku v13+ UserService tries this Context constructor first. */
+    @Suppress("unused")
+    constructor(context: Context?) : super()
 
     override fun destroy() {
         Log.i(TAG, "user service destroy")

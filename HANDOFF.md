@@ -23,14 +23,13 @@ was explicitly authorized by the owner for this step (freeform launches via shel
   parked count (service callback, no polling), Material 3 spacing, visible build badge,
   "manual parks" note, lower spawn (~22% screen height, min 96dp), Clear all bubbles
   (dashboard button + notification action). versionCode 2 / 0.2.0-parking-build2.
-- Commit 5 (this commit — hash assigned on push; identified by versionCode 3 /
-  versionName `0.3.0-shizuku-build3`): **Shizuku freeform launch**
+- Commit 5 (`7b49ab6e675d6344ff2f839d068750e73fb65cc3`): **Shizuku freeform launch**
   - Gradle: `dev.rikka.shizuku:api:13.1.5` + `dev.rikka.shizuku:provider:13.1.5` (latest 13.x);
     versionCode 3, versionName `0.3.0-shizuku-build3`, BUILD_TAG `bf-shizuku-2026-12-28`.
   - Manifest: `moe.shizuku.manager.permission.API_V23` permission; `rikka.shizuku.ShizukuProvider`
     registered as `${applicationId}.shizuku` (exported, API_V23-guarded, multiprocess=false);
     `<queries>` for Shizuku/Sui packages and the `rikka.shizuku.provider` provider — BubbleFloat
-    now appears in Shizuku → Authorized applications.
+    appears in Shizuku → Authorized applications.
   - `app/src/main/aidl/com/bee7/bubblefloat/shizuku/IFreeformShellService.aidl`:
     `int amStart(String command) = 1;` plus the reserved `void destroy() = 16777114;`.
   - `app/src/main/java/com/bee7/bubblefloat/shizuku/FreeformShellService.kt`: Shizuku user
@@ -52,10 +51,30 @@ was explicitly authorized by the owner for this step (freeform launches via shel
     reflection-guarded `setLaunchBounds` attempt was removed (superseded by Shizuku).
   - No AccessibilityService, no root calls from the app, no polling, no UPI hooks;
     `.github/workflows/android-debug.yml` was NOT touched.
+- Commit 6 (this fix commit — hash assigned on push): **Fix `:app:compileDebugKotlin`**
+  - Root cause: commit 7b49ab6 added `IFreeformShellService.aidl` but did NOT enable the AIDL
+    build feature, so the stub class was never generated and Kotlin compilation of
+    `FreeformShellService.kt` / `ShizukuFreeformLauncher.kt` failed with unresolved
+    `IFreeformShellService` references (CI run 52228221237 failed at "Assemble debug APK").
+  - `app/build.gradle.kts`: `buildFeatures { aidl = true }` added next to `buildConfig = true`.
+  - `FreeformShellService.kt`: explicit Stub extension with BOTH constructors required by the
+    Shizuku 13.1.5 UserService pattern — default constructor (older Shizuku) and Context
+    constructor (v13+); exact AIDL signatures kept: `destroy(): Unit` and
+    `amStart(command: String): Int` (returns the shell exit code).
+  - `ShizukuFreeformLauncher.kt`: `obtainService()` no longer uses a non-local `return` inside
+    a lambda with an `it` reference (plain local read of the @Volatile field); the binder call
+    is submitted as `Callable<Int>` with an explicitly typed `exitCode: Int`, so the success
+    check is a real `Int == 0` comparison instead of a `Unit == Int` mismatch.
+  - Incomplete-push check requested in the handoff: **commit 7b49ab6 is fully present on
+    `main` — all 10 files verified** (HANDOFF.md, app/build.gradle.kts,
+    app/src/main/AndroidManifest.xml, app/src/main/aidl/com/bee7/bubblefloat/shizuku/
+    IFreeformShellService.aidl, BubbleOverlayService.kt, MainActivity.kt,
+    ShizukuFreeformLauncher.kt, shizuku/FreeformShellService.kt, activity_main.xml,
+    strings.xml). The push was NOT half-done; only the Gradle AIDL flag was missing.
 
 ## Remaining Steps
-- CI: wait for the GitHub Actions debug-APK build to turn green, then install the
-  `0.3.0-shizuku-build3` APK over the previous build (versionCode 3 > 2).
+- CI: wait for the fix commit's GitHub Actions build to turn green (`assembleDebug`), then
+  install the `0.3.0-shizuku-build3` APK (versionCode 3 > 2).
 - On-device (Lenovo Idea Tab Pro) Shizuku verification:
   1. Start Shizuku (wireless debugging), open Shizuku → Authorized applications → toggle
      BubbleFloat ON (API_V23 grant).
@@ -79,6 +98,9 @@ was explicitly authorized by the owner for this step (freeform launches via shel
   the launcher falls back to normal launches automatically (logged), never crashes.
 - Freeform support still depends on the OEM build; `--windowingMode 5` is forced regardless
   of the developer "freeform windows" setting, but some OEM builds may still refuse it.
+- History note: the FIRST Shizuku build (run 52228221237 on 7b49ab6) was red — missing
+  `buildFeatures { aidl = true }` (fixed in commit 6). Verify the fix run is green before
+  installing an APK.
 - On-device verification for this commit is pending; report crashes with Logcat output
   (tag `BubbleFloat`) for a follow-up patch.
 
