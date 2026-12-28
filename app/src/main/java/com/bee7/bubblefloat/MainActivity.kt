@@ -16,16 +16,28 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import rikka.shizuku.Shizuku
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var modeGroup: RadioGroup
     private lateinit var permBtn: Button
+    private lateinit var shizukuBtn: Button
     private lateinit var toggleBtn: Button
     private lateinit var spawnBtn: Button
     private lateinit var clearBtn: Button
     private lateinit var statusLine: TextView
+    private lateinit var shizukuStatus: TextView
     private lateinit var buildBadge: TextView
+
+    /** Shizuku permission dialog result -> refresh the status line on the main thread. */
+    private val shizukuPermListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == ShizukuFreeformLauncher.REQUEST_CODE) {
+                Log.i(TAG, "shizuku permission grantResult=$grantResult")
+                runOnUiThread { refreshShizukuStatus() }
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,10 +57,12 @@ class MainActivity : AppCompatActivity() {
 
         modeGroup = findViewById(R.id.modeGroup)
         permBtn = findViewById(R.id.btnOverlayPermission)
+        shizukuBtn = findViewById(R.id.btnShizuku)
         toggleBtn = findViewById(R.id.btnToggleService)
         spawnBtn = findViewById(R.id.btnSpawn)
         clearBtn = findViewById(R.id.btnClearAll)
         statusLine = findViewById(R.id.statusLine)
+        shizukuStatus = findViewById(R.id.shizukuStatus)
         buildBadge = findViewById(R.id.buildBadge)
 
         // Visible build badge: every APK reports its own version + build tag.
@@ -65,6 +79,17 @@ class MainActivity : AppCompatActivity() {
                     Uri.parse("package:$packageName")
                 )
             )
+        }
+
+        shizukuBtn.setOnClickListener {
+            when (ShizukuFreeformLauncher.status(this)) {
+                ShizukuFreeformLauncher.Status.READY ->
+                    Toast.makeText(this, R.string.shizuku_status_ready, Toast.LENGTH_SHORT).show()
+                ShizukuFreeformLauncher.Status.NOT_PERMITTED ->
+                    ShizukuFreeformLauncher.requestPermission()
+                ShizukuFreeformLauncher.Status.NOT_RUNNING -> openShizukuApp()
+            }
+            refreshShizukuStatus()
         }
 
         toggleBtn.setOnClickListener {
@@ -145,7 +170,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        refreshShizukuStatus()
         refreshUi()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        try {
+            Shizuku.addRequestPermissionResultListener(shizukuPermListener)
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        try {
+            Shizuku.removeRequestPermissionResultListener(shizukuPermListener)
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onResume() {
@@ -153,12 +195,36 @@ class MainActivity : AppCompatActivity() {
         // Keep Start/Stop + parked count synced without polling: the service pushes
         // this callback whenever isRunning / parkedCount changes.
         BubbleOverlayService.uiSync = { runOnUiThread { refreshUi() } }
+        refreshShizukuStatus()
         refreshUi()
     }
 
     override fun onPause() {
         super.onPause()
         BubbleOverlayService.uiSync = null
+    }
+
+    private fun openShizukuApp() {
+        val intent = packageManager.getLaunchIntentForPackage(ShizukuFreeformLauncher.SHIZUKU_PACKAGE)
+        if (intent != null) {
+            try {
+                startActivity(intent)
+            } catch (t: Throwable) {
+                Log.w(TAG, "open shizuku failed", t)
+            }
+        } else {
+            Toast.makeText(this, R.string.shizuku_not_installed, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun refreshShizukuStatus() {
+        shizukuStatus.text = getString(
+            when (ShizukuFreeformLauncher.status(this)) {
+                ShizukuFreeformLauncher.Status.READY -> R.string.shizuku_status_ready
+                ShizukuFreeformLauncher.Status.NOT_PERMITTED -> R.string.shizuku_status_not_permitted
+                ShizukuFreeformLauncher.Status.NOT_RUNNING -> R.string.shizuku_status_not_running
+            }
+        )
     }
 
     private fun currentMode(): String =

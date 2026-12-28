@@ -5,13 +5,21 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Shizuku: shell-identity access for the freeform launcher (no root). -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
-    <!-- Package visibility (Android 11+): needed to list launchable apps. -->
+    <!-- Package visibility (Android 11+): launchable apps + Shizuku/Sui. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="moe.shizuku.manager" />
+        <package android:name="rikka.sui" />
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="rikka.shizuku.provider" />
     </queries>
 
     <application
@@ -43,5 +51,15 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="floating app bubbles overlay (TYPE_APPLICATION_OVERLAY windows)" />
         </service>
+
+        <!-- Shizuku provider: required so BubbleFloat appears in Shizuku's
+             Authorized applications list and can bind the server binder. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="moe.shizuku.manager.permission.API_V23" />
     </application>
 </manifest>

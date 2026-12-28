@@ -2,66 +2,85 @@
 
 ## Current Goal
 Android tablet overlay "bubble" app (Kotlin, minSdk 26, targetSdk 35) for parking running apps
-as draggable floating bubbles. Prototype pushed; Android 14/15 foreground-service crash fixed;
-next step is on-device verification on the Lenovo Idea Tab Pro (incl. green GitHub Actions build).
+as draggable floating bubbles. Bubbles spawn lower on the right edge; tapping a bubble or a
+dock/panel item now launches the app in a REAL freeform window via Shizuku (shell identity,
+no root). Next step: on-device verification of the Shizuku freeform flow on the Lenovo Idea
+Tab Pro (incl. green GitHub Actions build).
 
-Scope constraints (hard): no Shizuku, no AccessibilityService, no root, no background polling,
-no UPI/banking hooks, no extra dashboards, no CI workflow changes.
+Scope constraints (updated this step): AccessibilityService, direct root calls, background
+polling, UPI/banking hooks, extra dashboards and CI workflow changes remain banned. Shizuku
+was explicitly authorized by the owner for this step (freeform launches via shell identity).
 
 ## Completed Files / Commits
 - Commit 1 (`616b191`): `HANDOFF.md` — initializes `main` in the previously empty repo.
-- Commit 2 (`627800e`) prototype source, one commit:
-  - Build: `.gitignore`, `README.md`, `settings.gradle.kts`, `build.gradle.kts`,
-    `gradle.properties`, `app/build.gradle.kts` (minSdk 26, targetSdk 35, Kotlin, JVM 17)
-  - `app/src/main/AndroidManifest.xml` (SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE,
-    POST_NOTIFICATIONS, `<queries>` for launcher apps, overlay service declaration)
-  - `app/src/main/java/com/bee7/bubblefloat/MainActivity.kt` (monochrome Material 3:
-    overlay-permission button, service start/stop toggle, SEPARATE/SINGLE_DOCK selector,
-    Spawn Test Bubbles → first 3 non-system launchable apps)
-  - `app/src/main/java/com/bee7/bubblefloat/BubbleOverlayService.kt` (TYPE_APPLICATION_OVERLAY
-    windows, foreground service with stop action, drag + ViewPropertyAnimator edge snap,
-    SEPARATE stacked bubbles, SINGLE_DOCK dock + anchored quick-pick list,
-    freeform launch attempt via reflection-guarded `setLaunchBounds` with logged fallback,
-    long-press remove)
-  - Resources: `activity_main.xml`, `strings.xml`, `colors.xml`, `themes.xml`,
-    `bg_bubble.xml`, `bg_panel.xml`, `ic_dock.xml`, `ic_launcher_foreground.xml`,
-    `mipmap-anydpi-v26/ic_launcher.xml`
-- Commit 3 (`afb3c87`) **Android 14/15 crash fix + status indicator**:
-  - Manifest: declared `android:foregroundServiceType="specialUse"` on the service with the
-    required `<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" .../>`,
-    and added the `FOREGROUND_SERVICE_SPECIAL_USE` permission. This fixes the crash when
-    tapping "Start bubble service" on Android 14/15 (targetSdk 35 requires a declared FGS
-    type for startForegroundService).`.github/workflows/android-debug.yml` was NOT touched.
-  - `BubbleOverlayService.startInForeground()`: on API 34+ passes
-    `ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE` to `startForeground(...)`, wrapped in
-    try/catch with an untyped retry fallback.
-  - `BubbleOverlayService`: `WindowManager.addView(...)` paths (bubble / dock / panel) are now
-    guarded by `Settings.canDrawOverlays(this)` and already catch exceptions — the service no
-    longer crashes if the overlay permission is revoked mid-session.
-  - `MainActivity`: added a bold status line (`Service started — bubbles active (N parked)` /
-    `Service stopped`) plus Toasts for start/spawn success and the exact exception message for
-    any start/spawn failure; new `parkedCount` live counter in the service companion.
-  - Layout/strings: added `statusLine` TextView and the new status/toast strings. Bubble
-    layout and drag logic were NOT changed.
+- Commit 2 (`627800e`): prototype source, one commit — build files, manifest, MainActivity
+  (overlay-permission button, start/stop toggle, SEPARATE/SINGLE_DOCK selector, spawn test
+  bubbles), BubbleOverlayService (TYPE_APPLICATION_OVERLAY windows, drag + edge snap,
+  dock + quick-pick panel, long-press remove), resources.
+- Commit 3 (`afb3c87`): Android 14/15 FGS specialUse crash fix + status indicator
+  (startForeground typed overload, addView overlay-permission guards, parkedCount counter).
+- Commit 4 (`72c3a35`): dashboard polish — edge-to-edge top insets, live-synced Start/Stop +
+  parked count (service callback, no polling), Material 3 spacing, visible build badge,
+  "manual parks" note, lower spawn (~22% screen height, min 96dp), Clear all bubbles
+  (dashboard button + notification action). versionCode 2 / 0.2.0-parking-build2.
+- Commit 5 (this commit — hash assigned on push; identified by versionCode 3 /
+  versionName `0.3.0-shizuku-build3`): **Shizuku freeform launch**
+  - Gradle: `dev.rikka.shizuku:api:13.1.5` + `dev.rikka.shizuku:provider:13.1.5` (latest 13.x);
+    versionCode 3, versionName `0.3.0-shizuku-build3`, BUILD_TAG `bf-shizuku-2026-12-28`.
+  - Manifest: `moe.shizuku.manager.permission.API_V23` permission; `rikka.shizuku.ShizukuProvider`
+    registered as `${applicationId}.shizuku` (exported, API_V23-guarded, multiprocess=false);
+    `<queries>` for Shizuku/Sui packages and the `rikka.shizuku.provider` provider — BubbleFloat
+    now appears in Shizuku → Authorized applications.
+  - `app/src/main/aidl/com/bee7/bubblefloat/shizuku/IFreeformShellService.aidl`:
+    `int amStart(String command) = 1;` plus the reserved `void destroy() = 16777114;`.
+  - `app/src/main/java/com/bee7/bubblefloat/shizuku/FreeformShellService.kt`: Shizuku user
+    service (Stub subclass, default + Context constructors) that executes
+    `am start --user 0 --windowingMode 5 -n <component>` with the server identity and returns
+    the exit code. NOTE: `Shizuku.newProcess` is PRIVATE in API 13.1.5 — the user-service
+    AIDL above is the supported way to run shell commands.
+  - `app/src/main/java/com/bee7/bubblefloat/ShizukuFreeformLauncher.kt`: status detection
+    (`Ready / Not permitted / Not running`), `Shizuku.requestPermission(...)` with
+    `OnRequestPermissionResultListener`, `bindUserService` with bounded await, and
+    `launchFreeform()` logging `launch path=SHIZUKU_FREEFORM` under tag `BubbleFloat`.
+  - MainActivity: one-tap "Request Shizuku access" button + live `Shizuku: Ready / Not
+    permitted / Not running` status line (button opens the Shizuku app when the server is
+    not running, shows the permission dialog when not yet authorized). No other layout
+    redesign; Shizuku permission result listener registered in onStart/onStop.
+  - BubbleOverlayService: bubble taps AND dock/panel item taps route through
+    `ShizukuFreeformLauncher.launchFreeform()`; clean fallback to normal `startActivity`
+    (logged `launch path=FALLBACK_NORMAL`) when Shizuku is stopped or denied. The old
+    reflection-guarded `setLaunchBounds` attempt was removed (superseded by Shizuku).
+  - No AccessibilityService, no root calls from the app, no polling, no UPI hooks;
+    `.github/workflows/android-debug.yml` was NOT touched.
 
 ## Remaining Steps
-- Wait for the GitHub Actions debug-APK build (`.github/workflows/android-debug.yml`) to turn
-  green, then reinstall on the Lenovo Idea Tab Pro.
-- On-device verification:
-  1. Grant overlay permission, tap "Start bubble service" → NO crash popup, button stays
-     "Stop bubble service", persistent notification appears.
-  2. Tap "Spawn Test Bubbles" → circular app icons appear on the right edge (SEPARATE).
-  3. Toggle SEPARATE / SINGLE_DOCK and drag bubbles to check for lag.
-  4. Tap a bubble and check Logcat (`BubbleFloat` tag) for
-     `launch path=FREEFORM` vs `launch path=FALLBACK_NORMAL`.
+- CI: wait for the GitHub Actions debug-APK build to turn green, then install the
+  `0.3.0-shizuku-build3` APK over the previous build (versionCode 3 > 2).
+- On-device (Lenovo Idea Tab Pro) Shizuku verification:
+  1. Start Shizuku (wireless debugging), open Shizuku → Authorized applications → toggle
+     BubbleFloat ON (API_V23 grant).
+  2. Open BubbleFloat → status line shows `Shizuku: Ready` (if it shows "Not permitted",
+     tap "Request Shizuku access"; if Shizuku is stopped the button opens the Shizuku app).
+  3. Start bubble service, "Spawn Test Bubbles", tap a bubble → it must open in a FLOATING
+     window instead of full screen (Logcat `BubbleFloat`: `launch path=SHIZUKU_FREEFORM`).
+  4. Stop Shizuku and tap a bubble again → normal full-screen launch with
+     `launch path=FALLBACK_NORMAL`, no crash.
+- Task-minimize: add a minimize/restore affordance so a launched freeform task can be
+  re-parked into its bubble (e.g., small minimize overlay button or double-tap gesture).
+- Recents tracking: keep the parked list in sync with launched freeform tasks — event-driven
+  via tap actions only (no background polling).
+- Optional follow-up: sized freeform launch bounds via an IActivityTaskManager binder call
+  if the default `--windowingMode 5` sizing is unsuitable on the tablet.
 
 ## Known Blockers
 - No Gradle wrapper committed (binary JAR cannot be pushed via the GitHub API); CI workflow
   and Android Studio handle builds.
-- Freeform windowed launch is device/build dependent; the service logs which launch path was
-  attempted. Some OEM builds silently ignore launch bounds.
-- Untested on-device: the fix has not yet been verified on hardware; report any new crash
-  with Logcat output for a follow-up patch.
+- The Shizuku user service needs a running Shizuku server; if the server dies mid-session
+  the launcher falls back to normal launches automatically (logged), never crashes.
+- Freeform support still depends on the OEM build; `--windowingMode 5` is forced regardless
+  of the developer "freeform windows" setting, but some OEM builds may still refuse it.
+- On-device verification for this commit is pending; report crashes with Logcat output
+  (tag `BubbleFloat`) for a follow-up patch.
 
 ## Exact Resume Command
 ```

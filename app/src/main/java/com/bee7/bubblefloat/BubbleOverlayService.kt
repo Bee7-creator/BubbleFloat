@@ -1,7 +1,6 @@
 package com.bee7.bubblefloat
 
 import android.annotation.SuppressLint
-import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,7 +9,6 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -455,45 +453,16 @@ class BubbleOverlayService : Service() {
     // ------------------------------------------------------------------ launch
 
     private fun launchApp(pkg: String) {
+        // Shizuku freeform first (bubble tap or dock item tap). Falls back cleanly
+        // to a normal launch when Shizuku is stopped or not permitted.
+        if (ShizukuFreeformLauncher.launchFreeform(this, pkg)) return
         val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (tryLaunchFreeform(intent)) {
-            Log.i(TAG, "launch path=FREEFORM pkg=$pkg")
-        } else {
-            try {
-                startActivity(intent)
-                Log.i(TAG, "launch path=FALLBACK_NORMAL pkg=$pkg")
-            } catch (t: Throwable) {
-                Log.w(TAG, "launch failed pkg=$pkg", t)
-            }
-        }
-    }
-
-    /**
-     * Attempts a freeform windowed launch with bounded ActivityOptions, using
-     * reflection for setLaunchBounds (reflection guard: present since API 24 but
-     * device/build dependent). Returns false when freeform is unavailable, letting
-     * the caller fall back to a normal startActivity.
-     */
-    private fun tryLaunchFreeform(intent: Intent): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
-        return try {
-            val dm = resources.displayMetrics
-            val bounds = Rect(
-                dm.widthPixels / 10,
-                dm.heightPixels / 10,
-                dm.widthPixels * 3 / 4,
-                dm.heightPixels * 3 / 4
-            )
-            val opts = ActivityOptions.makeBasic()
-            ActivityOptions::class.java
-                .getMethod("setLaunchBounds", Rect::class.java)
-                .invoke(opts, bounds)
-            startActivity(intent, opts.toBundle())
-            true
+        Log.i(TAG, "launch path=FALLBACK_NORMAL pkg=$pkg")
+        try {
+            startActivity(intent)
         } catch (t: Throwable) {
-            Log.i(TAG, "freeform unavailable: ${t.message}")
-            false
+            Log.w(TAG, "launch failed pkg=$pkg", t)
         }
     }
 

@@ -13,6 +13,11 @@
     <string name="notif_clear_all">Clear all bubbles</string>
     <string name="no_apps_found">No launchable non-system apps found</string>
     <string name="test_bubbles_note">Test bubbles are manual parks: tap Spawn Test Bubbles to park an app as a bubble, tap a bubble to launch it, long-press it to remove the park.</string>
+    <string name="request_shizuku">Request Shizuku access</string>
+    <string name="shizuku_status_ready">Shizuku: Ready</string>
+    <string name="shizuku_status_not_permitted">Shizuku: Not permitted</string>
+    <string name="shizuku_status_not_running">Shizuku: Not running</string>
+    <string name="shizuku_not_installed">Shizuku app not installed. Install it from shizuku.rikka.app and start it (wireless debugging), then retry.</string>
     <string name="notif_channel">Bubble overlay</string>
     <string name="notif_title">BubbleFloat running</string>
     <string name="notif_text">Tap to stop the overlay service</string>
