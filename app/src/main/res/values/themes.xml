@@ -1,6 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Minimal monochrome Material 3 theme. -->
-    <style name="Theme.BubbleFloat" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- aShell-You-inspired: full-dark Material 3, no dynamic tricks. -->
+    <style name="Theme.BubbleFloat" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/brand_primary</item>
         <item name="colorOnPrimary">@color/brand_on_primary</item>
         <item name="colorSecondary">@color/brand_secondary</item>

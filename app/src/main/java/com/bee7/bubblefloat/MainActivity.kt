@@ -2,6 +2,8 @@ package com.bee7.bubblefloat
 
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -18,6 +20,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import rikka.shizuku.Shizuku
 
+/**
+ * aShell-You-inspired low-credit dashboard: dark Material 3 cards, small build
+ * badge pill, live status chips for Overlay + Shizuku, service controls.
+ */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var modeGroup: RadioGroup
@@ -27,23 +33,33 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spawnBtn: Button
     private lateinit var clearBtn: Button
     private lateinit var statusLine: TextView
-    private lateinit var shizukuStatus: TextView
+    private lateinit var overlayChip: TextView
+    private lateinit var shizukuChip: TextView
     private lateinit var buildBadge: TextView
 
-    /** Shizuku permission dialog result -> refresh the status line on the main thread. */
+    /** Shizuku permission dialog result -> refresh the Shizuku chip live. */
     private val shizukuPermListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
             if (requestCode == ShizukuFreeformLauncher.REQUEST_CODE) {
                 Log.i(TAG, "shizuku permission grantResult=$grantResult")
-                runOnUiThread { refreshShizukuStatus() }
+                runOnUiThread { refreshChips() }
             }
         }
+
+    /**
+     * Shizuku server binder received (e.g. the user just started the daemon via
+     * wireless debugging) -> refresh the Shizuku chip live, no polling.
+     */
+    private val shizukuBinderListener = Shizuku.OnBinderReceivedListener {
+        Log.i(TAG, "shizuku binder received")
+        runOnUiThread { refreshChips() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // Edge-to-edge: draw behind the system bars and pad the root with the real
-        // top inset, so the header/title is never clipped by the status bar.
+        // top inset so the header is never clipped by the status bar.
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         setContentView(R.layout.activity_main)
@@ -62,10 +78,11 @@ class MainActivity : AppCompatActivity() {
         spawnBtn = findViewById(R.id.btnSpawn)
         clearBtn = findViewById(R.id.btnClearAll)
         statusLine = findViewById(R.id.statusLine)
-        shizukuStatus = findViewById(R.id.shizukuStatus)
+        overlayChip = findViewById(R.id.overlayChip)
+        shizukuChip = findViewById(R.id.shizukuChip)
         buildBadge = findViewById(R.id.buildBadge)
 
-        // Visible build badge: every APK reports its own version + build tag.
+        // Small build badge pill: every APK reports its own version + build tag.
         buildBadge.text = getString(
             R.string.build_badge,
             packageManager.getPackageInfo(packageName, 0).versionName ?: "?",
@@ -84,12 +101,12 @@ class MainActivity : AppCompatActivity() {
         shizukuBtn.setOnClickListener {
             when (ShizukuFreeformLauncher.status(this)) {
                 ShizukuFreeformLauncher.Status.READY ->
-                    Toast.makeText(this, R.string.shizuku_status_ready, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.chip_ready, Toast.LENGTH_SHORT).show()
                 ShizukuFreeformLauncher.Status.NOT_PERMITTED ->
                     ShizukuFreeformLauncher.requestPermission()
                 ShizukuFreeformLauncher.Status.NOT_RUNNING -> openShizukuApp()
             }
-            refreshShizukuStatus()
+            refreshChips()
         }
 
         toggleBtn.setOnClickListener {
@@ -170,12 +187,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        refreshShizukuStatus()
+        refreshChips()
         refreshUi()
     }
 
     override fun onStart() {
         super.onStart()
+        // Live Shizuku sync: the chip flips the moment the daemon binder appears
+        // (addBinderReceivedListener) or the permission dialog is answered.
+        try {
+            Shizuku.addBinderReceivedListener(shizukuBinderListener)
+        } catch (t: Throwable) {
+            Log.w(TAG, "addBinderReceivedListener failed: ${t.message}")
+        }
         try {
             Shizuku.addRequestPermissionResultListener(shizukuPermListener)
         } catch (_: Throwable) {
@@ -184,6 +208,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        try {
+            Shizuku.removeBinderReceivedListener(shizukuBinderListener)
+        } catch (_: Throwable) {
+        }
         try {
             Shizuku.removeRequestPermissionResultListener(shizukuPermListener)
         } catch (_: Throwable) {
@@ -195,13 +223,46 @@ class MainActivity : AppCompatActivity() {
         // Keep Start/Stop + parked count synced without polling: the service pushes
         // this callback whenever isRunning / parkedCount changes.
         BubbleOverlayService.uiSync = { runOnUiThread { refreshUi() } }
-        refreshShizukuStatus()
+        refreshChips()
         refreshUi()
     }
 
     override fun onPause() {
         super.onPause()
         BubbleOverlayService.uiSync = null
+    }
+
+    /** Refreshes both status chips: Overlay (canDrawOverlays) + Shizuku daemon state. */
+    private fun refreshChips() {
+        val overlayGranted = Settings.canDrawOverlays(this)
+        styleChip(
+            overlayChip,
+            getString(if (overlayGranted) R.string.chip_ready else R.string.chip_not_permitted),
+            if (overlayGranted) getColor(R.color.chip_ready) else getColor(R.color.chip_warn)
+        )
+        val shizukuState = ShizukuFreeformLauncher.status(this)
+        styleChip(
+            shizukuChip,
+            getString(
+                when (shizukuState) {
+                    ShizukuFreeformLauncher.Status.READY -> R.string.chip_ready
+                    ShizukuFreeformLauncher.Status.NOT_PERMITTED -> R.string.chip_not_permitted
+                    ShizukuFreeformLauncher.Status.NOT_RUNNING -> R.string.chip_not_running
+                }
+            ),
+            when (shizukuState) {
+                ShizukuFreeformLauncher.Status.READY -> getColor(R.color.chip_ready)
+                ShizukuFreeformLauncher.Status.NOT_PERMITTED -> getColor(R.color.chip_warn)
+                ShizukuFreeformLauncher.Status.NOT_RUNNING -> getColor(R.color.chip_off)
+            }
+        )
+    }
+
+    /** Pill tint + text for a status chip (no animations, no extra views). */
+    private fun styleChip(chip: TextView, text: String, bgColor: Int) {
+        chip.text = text
+        chip.backgroundTintList = ColorStateList.valueOf(bgColor)
+        chip.setTextColor(Color.WHITE)
     }
 
     private fun openShizukuApp() {
@@ -215,16 +276,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             Toast.makeText(this, R.string.shizuku_not_installed, Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun refreshShizukuStatus() {
-        shizukuStatus.text = getString(
-            when (ShizukuFreeformLauncher.status(this)) {
-                ShizukuFreeformLauncher.Status.READY -> R.string.shizuku_status_ready
-                ShizukuFreeformLauncher.Status.NOT_PERMITTED -> R.string.shizuku_status_not_permitted
-                ShizukuFreeformLauncher.Status.NOT_RUNNING -> R.string.shizuku_status_not_running
-            }
-        )
     }
 
     private fun currentMode(): String =

@@ -453,12 +453,23 @@ class BubbleOverlayService : Service() {
     // ------------------------------------------------------------------ launch
 
     private fun launchApp(pkg: String) {
+        // Guard: bubble/park UI only exists while SYSTEM_ALERT_WINDOW is granted.
+        // If it was revoked mid-session, block launches instead of falling through.
+        if (!Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "launch blocked pkg=$pkg reason=overlay_permission_off")
+            return
+        }
         // Shizuku freeform first (bubble tap or dock item tap). Falls back cleanly
-        // to a normal launch when Shizuku is stopped or not permitted.
+        // to a normal launch when Shizuku is stopped or not permitted; the reason
+        // (shizuku_not_running / shizuku_not_permitted / shizuku_am_start_exit_N ...)
+        // comes from the launcher's lastReason and is logged for debugging.
         if (ShizukuFreeformLauncher.launchFreeform(this, pkg)) return
         val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        Log.i(TAG, "launch path=FALLBACK_NORMAL pkg=$pkg")
+        Log.i(
+            TAG,
+            "launch path=FALLBACK_NORMAL pkg=$pkg reason=${ShizukuFreeformLauncher.lastReason}"
+        )
         try {
             startActivity(intent)
         } catch (t: Throwable) {

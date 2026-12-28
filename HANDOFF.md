@@ -2,14 +2,20 @@
 
 ## Current Goal
 Android tablet overlay "bubble" app (Kotlin, minSdk 26, targetSdk 35) for parking running apps
-as draggable floating bubbles. Bubbles spawn lower on the right edge; tapping a bubble or a
-dock/panel item now launches the app in a REAL freeform window via Shizuku (shell identity,
-no root). Next step: on-device verification of the Shizuku freeform flow on the Lenovo Idea
-Tab Pro (incl. green GitHub Actions build).
+as draggable floating bubbles. Version sequence was reset to **0.01** with an aShell-You-inspired
+dark Material 3 dashboard and live Overlay/Shizuku state chips. Next step: on-device verification
+of the 0.01 build on the Lenovo Idea Tab Pro (green CI APK, chip/daemon sync, Spawn/Clear All).
 
-Scope constraints (updated this step): AccessibilityService, direct root calls, background
-polling, UPI/banking hooks, extra dashboards and CI workflow changes remain banned. Shizuku
-was explicitly authorized by the owner for this step (freeform launches via shell identity).
+Scope constraints: AccessibilityService, direct root calls, background polling, UPI/banking hooks,
+and CI workflow changes remain banned. Shizuku stays authorized (freeform launches via shell
+identity, no root).
+
+## Version sequence (reset this step)
+- versionName restarts at **0.01**; next bumps are 0.02, 0.03, ... until the owner bumps again.
+- versionCode is **4** (kept monotonic: Android refuses to install a lower versionCode over an
+  existing install, so 4 > 3 lets the 0.01 APK install straight over 0.3.0-shizuku-build3 without
+  an uninstall).
+- BUILD_TAG `bf-0.01-reset-2026-12-28`.
 
 ## Completed Files / Commits
 - Commit 1 (`616b191`): `HANDOFF.md` — initializes `main` in the previously empty repo.
@@ -23,83 +29,82 @@ was explicitly authorized by the owner for this step (freeform launches via shel
   parked count (service callback, no polling), Material 3 spacing, visible build badge,
   "manual parks" note, lower spawn (~22% screen height, min 96dp), Clear all bubbles
   (dashboard button + notification action). versionCode 2 / 0.2.0-parking-build2.
-- Commit 5 (`7b49ab6e675d6344ff2f839d068750e73fb65cc3`): **Shizuku freeform launch**
-  - Gradle: `dev.rikka.shizuku:api:13.1.5` + `dev.rikka.shizuku:provider:13.1.5` (latest 13.x);
-    versionCode 3, versionName `0.3.0-shizuku-build3`, BUILD_TAG `bf-shizuku-2026-12-28`.
-  - Manifest: `moe.shizuku.manager.permission.API_V23` permission; `rikka.shizuku.ShizukuProvider`
-    registered as `${applicationId}.shizuku` (exported, API_V23-guarded, multiprocess=false);
-    `<queries>` for Shizuku/Sui packages and the `rikka.shizuku.provider` provider — BubbleFloat
-    appears in Shizuku → Authorized applications.
-  - `app/src/main/aidl/com/bee7/bubblefloat/shizuku/IFreeformShellService.aidl`:
-    `int amStart(String command) = 1;` plus the reserved `void destroy() = 16777114;`.
-  - `app/src/main/java/com/bee7/bubblefloat/shizuku/FreeformShellService.kt`: Shizuku user
-    service (Stub subclass, default + Context constructors) that executes
-    `am start --user 0 --windowingMode 5 -n <component>` with the server identity and returns
-    the exit code. NOTE: `Shizuku.newProcess` is PRIVATE in API 13.1.5 — the user-service
-    AIDL above is the supported way to run shell commands.
-  - `app/src/main/java/com/bee7/bubblefloat/ShizukuFreeformLauncher.kt`: status detection
-    (`Ready / Not permitted / Not running`), `Shizuku.requestPermission(...)` with
-    `OnRequestPermissionResultListener`, `bindUserService` with bounded await, and
-    `launchFreeform()` logging `launch path=SHIZUKU_FREEFORM` under tag `BubbleFloat`.
-  - MainActivity: one-tap "Request Shizuku access" button + live `Shizuku: Ready / Not
-    permitted / Not running` status line (button opens the Shizuku app when the server is
-    not running, shows the permission dialog when not yet authorized). No other layout
-    redesign; Shizuku permission result listener registered in onStart/onStop.
-  - BubbleOverlayService: bubble taps AND dock/panel item taps route through
-    `ShizukuFreeformLauncher.launchFreeform()`; clean fallback to normal `startActivity`
-    (logged `launch path=FALLBACK_NORMAL`) when Shizuku is stopped or denied. The old
-    reflection-guarded `setLaunchBounds` attempt was removed (superseded by Shizuku).
-  - No AccessibilityService, no root calls from the app, no polling, no UPI hooks;
+- Commit 5 (`7b49ab6`): **Shizuku freeform launch**
+  - Gradle: `dev.rikka.shizuku:api:13.1.5` + `dev.rikka.shizuku:provider:13.1.5`;
+    Manifest: `moe.shizuku.manager.permission.API_V23` permission, `rikka.shizuku.ShizukuProvider`
+    registered as `${applicationId}.shizuku` (API_V23-guarded), `<queries>` for Shizuku/Sui —
+    BubbleFloat appears in Shizuku → Authorized applications.
+  - `IFreeformShellService.aidl` (`int amStart(String command) = 1;` + reserved
+    `void destroy() = 16777114;`) and `FreeformShellService.kt` (Shizuku user service, shell
+    identity) executing `am start --user 0 --windowingMode 5 -n <component>`.
+  - `ShizukuFreeformLauncher.kt`: status detection, requestPermission, bindUserService with
+    bounded await, clean fallback; logs `launch path=SHIZUKU_FREEFORM` vs `FALLBACK_NORMAL`.
+  - MainActivity: "Request Shizuku access" button + status line; BubbleOverlayService routes
+    bubble and dock/panel taps through the launcher.
+- Commit 6 (`263cdb1`): fix `:app:compileDebugKotlin` — enable `buildFeatures { aidl = true }`
+  (commit 7b49ab6 added the AIDL file without the flag, CI run 52228221237 was red);
+  harden FreeformShellService constructors and the Callable<Int> exit-code check.
+- Commit 7 (this commit — hash assigned on push): **0.01 sequence reset + aShell-You-style
+  dashboard + state-sync fixes**
+  - `app/build.gradle.kts`: versionCode 4, versionName `0.01`, BUILD_TAG
+    `bf-0.01-reset-2026-12-28`; the 0.01 sequence (next 0.02, 0.03, ...) is logged here.
+  - `themes.xml` → `Theme.Material3.Dark.NoActionBar`; `colors.xml` dark palette
+    (card_dark / text_bright / text_dim / chip_ready / chip_warn / chip_off); new
+    `drawable/bg_chip.xml` pill; `activity_main.xml`: low-credit aShell-You-inspired dark
+    Material 3 look — full-dark theme, two rounded cards ("Status & permissions",
+    "Service"), small build badge pill `build 0.01 · bf-0.01-reset-2026-12-28`, status
+    chips for Overlay and Shizuku (`• Ready` / `• Not permitted` / `• Not running`),
+    Start/Stop + parked count, Spawn Test Bubbles, Clear All. Top insets still applied to
+    the root from MainActivity. No custom shape animations, no extra sections, no workflow
+    edits.
+  - MainActivity: live Shizuku + overlay state sync — `Shizuku.addBinderReceivedListener`
+    (registered onStart, removed onStop) refreshes the Shizuku chip the moment the daemon
+    binder appears; `Shizuku.OnRequestPermissionResultListener` refreshes after the grant
+    dialog; chip state itself comes from `Shizuku.pingBinder()` +
+    `Shizuku.checkSelfPermission()` via `ShizukuFreeformLauncher.status()`; the Overlay
+    chip tracks `Settings.canDrawOverlays` and refreshes onResume/onPause of the settings
+    screen. Service `uiSync` callback keeps Start/Stop + parked count live (unchanged).
+  - `ShizukuFreeformLauncher`: new `lastReason` records why a freeform attempt did not take
+    the Shizuku path: `shizuku_not_running` / `shizuku_not_permitted` /
+    `shizuku_no_launch_intent` / `shizuku_bind_failed` / `shizuku_am_start_exit_N` /
+    `shizuku_binder_error` (or `shizuku_ok`).
+  - `BubbleOverlayService.launchApp()`: guard — when SYSTEM_ALERT_WINDOW is off, launches
+    are blocked with `reason=overlay_permission_off`; every fallback logs
+    `launch path=FALLBACK_NORMAL pkg=... reason=...` under tag `BubbleFloat`.
+  - No AccessibilityService, no root calls, no polling, no UPI hooks;
     `.github/workflows/android-debug.yml` was NOT touched.
-- Commit 6 (this fix commit — hash assigned on push): **Fix `:app:compileDebugKotlin`**
-  - Root cause: commit 7b49ab6 added `IFreeformShellService.aidl` but did NOT enable the AIDL
-    build feature, so the stub class was never generated and Kotlin compilation of
-    `FreeformShellService.kt` / `ShizukuFreeformLauncher.kt` failed with unresolved
-    `IFreeformShellService` references (CI run 52228221237 failed at "Assemble debug APK").
-  - `app/build.gradle.kts`: `buildFeatures { aidl = true }` added next to `buildConfig = true`.
-  - `FreeformShellService.kt`: explicit Stub extension with BOTH constructors required by the
-    Shizuku 13.1.5 UserService pattern — default constructor (older Shizuku) and Context
-    constructor (v13+); exact AIDL signatures kept: `destroy(): Unit` and
-    `amStart(command: String): Int` (returns the shell exit code).
-  - `ShizukuFreeformLauncher.kt`: `obtainService()` no longer uses a non-local `return` inside
-    a lambda with an `it` reference (plain local read of the @Volatile field); the binder call
-    is submitted as `Callable<Int>` with an explicitly typed `exitCode: Int`, so the success
-    check is a real `Int == 0` comparison instead of a `Unit == Int` mismatch.
-  - Incomplete-push check requested in the handoff: **commit 7b49ab6 is fully present on
-    `main` — all 10 files verified** (HANDOFF.md, app/build.gradle.kts,
-    app/src/main/AndroidManifest.xml, app/src/main/aidl/com/bee7/bubblefloat/shizuku/
-    IFreeformShellService.aidl, BubbleOverlayService.kt, MainActivity.kt,
-    ShizukuFreeformLauncher.kt, shizuku/FreeformShellService.kt, activity_main.xml,
-    strings.xml). The push was NOT half-done; only the Gradle AIDL flag was missing.
 
 ## Remaining Steps
-- CI: wait for the fix commit's GitHub Actions build to turn green (`assembleDebug`), then
-  install the `0.3.0-shizuku-build3` APK (versionCode 3 > 2).
-- On-device (Lenovo Idea Tab Pro) Shizuku verification:
-  1. Start Shizuku (wireless debugging), open Shizuku → Authorized applications → toggle
-     BubbleFloat ON (API_V23 grant).
-  2. Open BubbleFloat → status line shows `Shizuku: Ready` (if it shows "Not permitted",
-     tap "Request Shizuku access"; if Shizuku is stopped the button opens the Shizuku app).
-  3. Start bubble service, "Spawn Test Bubbles", tap a bubble → it must open in a FLOATING
-     window instead of full screen (Logcat `BubbleFloat`: `launch path=SHIZUKU_FREEFORM`).
-  4. Stop Shizuku and tap a bubble again → normal full-screen launch with
-     `launch path=FALLBACK_NORMAL`, no crash.
+- CI: wait for this commit's GitHub Actions run to go green (`assembleDebug`) and produce the
+  0.01 APK.
+- On-device: install the 0.01 APK over the previous build (versionCode 4 > 3, no uninstall
+  needed); confirm the badge shows `build 0.01 · bf-0.01-reset-2026-12-28`.
+- Verify state sync: start/stop the Shizuku daemon (wireless debugging) and watch the Shizuku
+  chip flip live between `• Ready` / `• Not permitted` / `• Not running`; grant/revoke overlay
+  permission and watch the Overlay chip + button states.
+- Verify launch paths: tap a bubble → floating window + Logcat `BubbleFloat`:
+  `launch path=SHIZUKU_FREEFORM`; stop Shizuku → tap again → normal full-screen launch with
+  `launch path=FALLBACK_NORMAL` and `reason=shizuku_not_running`, no crash.
+- Verify Spawn Test Bubbles and Clear All still work from the new cards.
 - Task-minimize: add a minimize/restore affordance so a launched freeform task can be
-  re-parked into its bubble (e.g., small minimize overlay button or double-tap gesture).
-- Recents tracking: keep the parked list in sync with launched freeform tasks — event-driven
-  via tap actions only (no background polling).
+  re-parked into its bubble (tap-driven only).
+- Recents tracking: keep the parked list in sync with launched freeform tasks (tap actions
+  only, no background polling).
 - Optional follow-up: sized freeform launch bounds via an IActivityTaskManager binder call
   if the default `--windowingMode 5` sizing is unsuitable on the tablet.
 
 ## Known Blockers
 - No Gradle wrapper committed (binary JAR cannot be pushed via the GitHub API); CI workflow
   and Android Studio handle builds.
-- The Shizuku user service needs a running Shizuku server; if the server dies mid-session
-  the launcher falls back to normal launches automatically (logged), never crashes.
-- Freeform support still depends on the OEM build; `--windowingMode 5` is forced regardless
-  of the developer "freeform windows" setting, but some OEM builds may still refuse it.
+- The Shizuku user service needs a running Shizuku server; if the server dies mid-session the
+  launcher falls back to normal launches automatically (logged with reason=...), never crashes.
+- Freeform support still depends on the OEM build; `--windowingMode 5` is forced regardless of
+  the developer "freeform windows" setting, but some OEM builds may still refuse it.
+- versionCode is kept monotonic (4) while versionName restarts at 0.01: Android blocks
+  installing a lower versionCode over an existing install, so a versionCode reset to 1 would
+  force an uninstall first.
 - History note: the FIRST Shizuku build (run 52228221237 on 7b49ab6) was red — missing
-  `buildFeatures { aidl = true }` (fixed in commit 6). Verify the fix run is green before
+  `buildFeatures { aidl = true }` (fixed in commit 6). Verify each new run is green before
   installing an APK.
 - On-device verification for this commit is pending; report crashes with Logcat output
   (tag `BubbleFloat`) for a follow-up patch.

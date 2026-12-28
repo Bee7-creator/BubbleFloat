@@ -1,6 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#37474F</color>
     <color name="brand_primary">#546E7A</color>
     <color name="brand_on_primary">#FFFFFF</color>
     <color name="brand_secondary">#78909C</color>
+    <!-- aShell-You-style dark dashboard palette -->
+    <color name="card_dark">#232B36</color>
+    <color name="text_bright">#ECEFF1</color>
+    <color name="text_dim">#90A4AE</color>
+    <color name="chip_ready">#2E7D32</color>
+    <color name="chip_warn">#EF6C00</color>
+    <color name="chip_off">#546E7A</color>
 </resources>

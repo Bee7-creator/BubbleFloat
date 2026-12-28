@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
  * through a Shizuku user service (note: `Shizuku.newProcess` is private in API
  * 13.1.5, so the AIDL user service is the supported way to run shell commands).
  * Falls back cleanly (returns false) when Shizuku is not installed, not running,
- * or not permitted, so callers can do a normal launch.
+ * or not permitted, so callers can do a normal launch; [lastReason] always holds
+ * the why, so callers can log `reason=...` on every fallback.
  */
 object ShizukuFreeformLauncher {
 
@@ -44,6 +45,14 @@ object ShizukuFreeformLauncher {
 
     @Volatile
     private var bindAttempted = false
+
+    /**
+     * Why the last launchFreeform() call did not take the Shizuku path (or
+     * "shizuku_ok" when it did). Read by callers to log reason=... on fallbacks.
+     */
+    @Volatile
+    var lastReason: String = "shizuku_unavailable"
+        private set
 
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "BubbleFloatShizuku").apply { isDaemon = true }
@@ -120,12 +129,24 @@ object ShizukuFreeformLauncher {
     /**
      * Launches [pkg] in a real freeform window via the Shizuku server.
      * Returns false (and lets the caller fall back) when Shizuku is unavailable,
-     * not permitted, or the shell `am start` failed.
+     * not permitted, or the shell `am start` failed; [lastReason] says which.
      */
     fun launchFreeform(context: Context, pkg: String): Boolean {
-        if (status(context) != Status.READY) return false
-        val comp = context.packageManager.getLaunchIntentForPackage(pkg)?.component ?: return false
-        val svc = obtainService(context) ?: return false
+        val st = status(context)
+        if (st != Status.READY) {
+            lastReason = "shizuku_${st.name.lowercase()}"
+            return false
+        }
+        val comp = context.packageManager.getLaunchIntentForPackage(pkg)?.component
+        if (comp == null) {
+            lastReason = "shizuku_no_launch_intent"
+            return false
+        }
+        val svc = obtainService(context)
+        if (svc == null) {
+            lastReason = "shizuku_bind_failed"
+            return false
+        }
         val cmd = "am start --user 0 --windowingMode $FREEFORM_WINDOWING_MODE -n ${comp.flattenToString()}"
         return try {
             // amStart() is an AIDL method returning Int; Callable<Int> keeps the
@@ -135,13 +156,16 @@ object ShizukuFreeformLauncher {
                 .submit(Callable<Int> { svc.amStart(cmd) })
                 .get(COMMAND_TIMEOUT_S, TimeUnit.SECONDS)
             if (exitCode == 0) {
+                lastReason = "shizuku_ok"
                 Log.i(TAG, "launch path=SHIZUKU_FREEFORM pkg=$pkg")
                 true
             } else {
+                lastReason = "shizuku_am_start_exit_$exitCode"
                 Log.w(TAG, "shizuku am start exit=$exitCode")
                 false
             }
         } catch (t: Throwable) {
+            lastReason = "shizuku_binder_error"
             Log.w(TAG, "shizuku freeform launch failed: ${t.message}")
             false
         }
