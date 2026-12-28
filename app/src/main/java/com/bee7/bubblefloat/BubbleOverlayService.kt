@@ -45,10 +45,10 @@ class BubbleOverlayService : Service() {
         const val ACTION_START = "com.bee7.bubblefloat.action.START"
         const val ACTION_STOP = "com.bee7.bubblefloat.action.STOP"
         const val ACTION_SET_MODE = "com.bee7.bubblefloat.action.SET_MODE"
-        const val ACTION_SPAWN = "com.bee7.bubblefloat.action.SPAWN"
+        const val ACTION_PARK = "com.bee7.bubblefloat.action.PARK"
         const val ACTION_CLEAR_ALL = "com.bee7.bubblefloat.action.CLEAR_ALL"
         const val EXTRA_MODE = "extra_mode"
-        const val EXTRA_PACKAGES = "extra_packages"
+        const val EXTRA_PACKAGE = "extra_package"
         const val MODE_SEPARATE = "SEPARATE"
         const val MODE_SINGLE_DOCK = "SINGLE_DOCK"
 
@@ -109,20 +109,7 @@ class BubbleOverlayService : Service() {
 
         when (intent?.action) {
             ACTION_SET_MODE -> applyMode(intent.getStringExtra(EXTRA_MODE))
-            ACTION_SPAWN -> {
-                val pkgs = intent.getStringArrayListExtra(EXTRA_PACKAGES) ?: arrayListOf()
-                var added = false
-                pkgs.forEach { pkg ->
-                    if (!apps.contains(pkg)) {
-                        apps.add(pkg)
-                        added = true
-                    }
-                }
-                Log.i(TAG, "spawn requested: apps=$apps")
-                if (added) relayoutForMode()
-                parkedCount = apps.size
-                notifyUi()
-            }
+            ACTION_PARK -> handlePark(intent.getStringExtra(EXTRA_PACKAGE))
             ACTION_CLEAR_ALL -> {
                 hidePanel()
                 bubbles.forEach { safeRemove(it.view) }
@@ -135,6 +122,39 @@ class BubbleOverlayService : Service() {
             else -> applyMode(intent?.getStringExtra(EXTRA_MODE)) // ACTION_START or restart
         }
         return START_NOT_STICKY
+    }
+
+    // ------------------------------------------------------------------ parking
+
+    /**
+     * Parks a package (sent by the opt-in CornerParkAccessibilityService after a
+     * freeform window was dragged into a screen corner) as a bubble. The service
+     * is started first (foreground) if it was not running, so parking works even
+     * when the user parked before pressing Start. Excluded packages (banking /
+     * UPI / payment, system UI, ourselves) are blocked again here as a second
+     * line of defense.
+     */
+    private fun handlePark(pkg: String?) {
+        if (pkg.isNullOrEmpty()) return
+        if (CornerParkAccessibilityService.isExcluded(pkg)) {
+            Log.w(TAG, "park blocked pkg=$pkg reason=excluded")
+            return
+        }
+        if (apps.contains(pkg)) {
+            Log.i(TAG, "park ignored pkg=$pkg reason=already_parked")
+            return
+        }
+        apps.add(pkg)
+        if (mode == MODE_SEPARATE) {
+            addBubble(pkg)
+            restackSeparate()
+        } else {
+            ensureDock()
+            hidePanel()
+        }
+        parkedCount = apps.size
+        Log.i(TAG, "parked pkg=$pkg count=$parkedCount")
+        notifyUi()
     }
 
     // ------------------------------------------------------------------ mode
@@ -459,8 +479,10 @@ class BubbleOverlayService : Service() {
             Log.w(TAG, "launch blocked pkg=$pkg reason=overlay_permission_off")
             return
         }
-        // Shizuku freeform first (bubble tap or dock item tap). Falls back cleanly
-        // to a normal launch when Shizuku is stopped or not permitted; the reason
+        // Shizuku freeform restore first (bubble tap or dock item tap). A live task
+        // is moved to freeform + raised with --activity-reorder-to-front (no cold
+        // refresh while ZUI keeps the task alive). Falls back cleanly to a normal
+        // launch when Shizuku is stopped or not permitted; the reason
         // (shizuku_not_running / shizuku_not_permitted / shizuku_am_start_exit_N ...)
         // comes from the launcher's lastReason and is logged for debugging.
         if (ShizukuFreeformLauncher.launchFreeform(this, pkg)) return

@@ -17,12 +17,15 @@ import java.util.concurrent.TimeUnit
 /**
  * Freeform launcher backed by Shizuku (shell identity, no root).
  *
- * Freeform launch = `am start --user 0 --windowingMode 5 -n <activity>` executed
- * through a Shizuku user service (note: `Shizuku.newProcess` is private in API
- * 13.1.5, so the AIDL user service is the supported way to run shell commands).
- * Falls back cleanly (returns false) when Shizuku is not installed, not running,
- * or not permitted, so callers can do a normal launch; [lastReason] always holds
- * the why, so callers can log `reason=...` on every fallback.
+ * Freeform restore = best-effort `dumpsys activity activities` task-id probe,
+ * then `am stack move-task <id> 5 true` (keeps the live task, no restart), then
+ * `am start --activity-reorder-to-front --windowingMode 5 -n <activity>` (raises
+ * the existing instance without recreating it while ZUI keeps the task alive).
+ * All executed through a Shizuku user service (`Shizuku.newProcess` is private
+ * in API 13.1.5, so the AIDL user service is the supported way to run shell
+ * commands). Falls back cleanly (returns false) when Shizuku is not installed,
+ * not running, or not permitted, so callers can do a normal launch; [lastReason]
+ * always holds the why, so callers can log `reason=...` on every fallback.
  */
 object ShizukuFreeformLauncher {
 
@@ -35,7 +38,8 @@ object ShizukuFreeformLauncher {
     enum class Status { READY, NOT_PERMITTED, NOT_RUNNING }
 
     private const val BIND_WAIT_MS = 1500L
-    private const val COMMAND_TIMEOUT_S = 5L
+    private const val COMMAND_TIMEOUT_S = 6L
+    private const val DUMP_TIMEOUT_S = 8L
 
     @Volatile
     private var service: IFreeformShellService? = null
@@ -72,7 +76,14 @@ object ShizukuFreeformLauncher {
         }
     }
 
-    /** Current Shizuku state as seen from this app. Never throws. */
+    /**
+     * Current Shizuku state as seen from this app. Every Shizuku call is guarded
+     * behind Shizuku.pingBinder(), so checkSelfPermission() can never throw when
+     * the daemon binder is unbound/dead. The package-visibility probe is used
+     * only for the reason string, never to gate the status (it masked a bound
+     * daemon before and left the dashboard stuck on "Not running").
+     * Logs exact diagnostics: `shizuku status binder=... perm=... reason=...`.
+     */
     fun status(context: Context): Status {
         val installed = try {
             context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
@@ -80,19 +91,54 @@ object ShizukuFreeformLauncher {
         } catch (_: Throwable) {
             false
         }
-        if (!installed) return Status.NOT_RUNNING
-        return try {
-            if (!Shizuku.pingBinder()) Status.NOT_RUNNING
-            else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) Status.READY
-            else Status.NOT_PERMITTED
+        val binder: Boolean = try {
+            Shizuku.pingBinder()
         } catch (t: Throwable) {
-            Log.w(TAG, "shizuku status check failed: ${t.message}")
-            Status.NOT_RUNNING
+            Log.w(TAG, "shizuku pingBinder threw: ${t.message}")
+            false
         }
+        val perm: Boolean = if (binder) {
+            try {
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            } catch (t: Throwable) {
+                Log.w(TAG, "shizuku checkSelfPermission threw: ${t.message}")
+                false
+            }
+        } else {
+            false
+        }
+        val reason = when {
+            !installed -> "shizuku_app_missing"
+            !binder -> "binder_not_bound_or_dead"
+            !perm -> "permission_not_granted"
+            else -> "ok"
+        }
+        val st = when {
+            !binder -> Status.NOT_RUNNING
+            !perm -> Status.NOT_PERMITTED
+            else -> Status.READY
+        }
+        Log.i(TAG, "shizuku status binder=$binder perm=$perm reason=$reason")
+        lastReason = when (st) {
+            Status.READY -> "shizuku_ok"
+            Status.NOT_PERMITTED -> "shizuku_not_permitted"
+            Status.NOT_RUNNING -> "shizuku_not_running"
+        }
+        return st
     }
 
     /** Shows the Shizuku authorization dialog; result arrives via the listener. */
     fun requestPermission() {
+        val binder = try {
+            Shizuku.pingBinder()
+        } catch (t: Throwable) {
+            Log.w(TAG, "shizuku pingBinder threw: ${t.message}")
+            false
+        }
+        if (!binder) {
+            Log.w(TAG, "shizuku requestPermission skipped reason=binder_not_bound_or_dead")
+            return
+        }
         try {
             Shizuku.requestPermission(REQUEST_CODE)
         } catch (t: Throwable) {
@@ -114,7 +160,10 @@ object ShizukuFreeformLauncher {
                 .daemon(false)
                 .processNameSuffix("freeform_shell")
                 .debuggable(false)
-                .version(1)
+                // version 2: AIDL gained String run(String) = 2; Shizuku restarts
+                // the user service process when the version differs from the last
+                // bind, so the running instance always has the run() method.
+                .version(2)
             try {
                 Shizuku.bindUserService(args, connection)
             } catch (t: Throwable) {
@@ -127,14 +176,16 @@ object ShizukuFreeformLauncher {
     }
 
     /**
-     * Launches [pkg] in a real freeform window via the Shizuku server.
+     * Restores/launches [pkg] in a real freeform window via the Shizuku server.
+     * A still-alive task is moved into freeform mode and raised WITHOUT a restart
+     * (no cold refresh); with no live task it is a plain freeform start.
      * Returns false (and lets the caller fall back) when Shizuku is unavailable,
-     * not permitted, or the shell `am start` failed; [lastReason] says which.
+     * not permitted, or the shell command failed; [lastReason] says which.
      */
     fun launchFreeform(context: Context, pkg: String): Boolean {
         val st = status(context)
         if (st != Status.READY) {
-            lastReason = "shizuku_${st.name.lowercase()}"
+            // lastReason already set by status() (shizuku_not_running / not_permitted).
             return false
         }
         val comp = context.packageManager.getLaunchIntentForPackage(pkg)?.component
@@ -147,27 +198,74 @@ object ShizukuFreeformLauncher {
             lastReason = "shizuku_bind_failed"
             return false
         }
-        val cmd = "am start --user 0 --windowingMode $FREEFORM_WINDOWING_MODE -n ${comp.flattenToString()}"
         return try {
-            // amStart() is an AIDL method returning Int; Callable<Int> keeps the
-            // future's value typed as Int so the check below is a real Int
-            // comparison (exit == 0), never a Unit == Int mismatch.
-            val exitCode: Int = executor
+            // 1) Best-effort probe for a still-alive task: the ActivityRecord lines
+            //    of `dumpsys activity activities` carry the task id as t<id>;
+            //    parse the last match. Any failure -> -1 and we just freeform-start.
+            val taskId = probeTaskId(svc, pkg)
+            // 2) Live task found: move it into freeform windowing mode without
+            //    restarting it. If a ZUI build rejects the move-task syntax, that
+            //    only yields a non-zero exit code and is logged and ignored.
+            if (taskId > 0) {
+                val mv = execShellExit(svc, "am stack move-task $taskId $FREEFORM_WINDOWING_MODE true")
+                Log.i(TAG, "restore move-task id=$taskId exit=$mv")
+            }
+            // 3) Raise the existing instance to the front in freeform mode.
+            //    --activity-reorder-to-front does NOT recreate a live activity,
+            //    so ZUI-kept tasks keep their state (no cold refresh).
+            val cmd = "am start --user 0 --windowingMode $FREEFORM_WINDOWING_MODE " +
+                "--activity-reorder-to-front -n ${comp.flattenToString()}"
+            val exit: Int = executor
                 .submit(Callable<Int> { svc.amStart(cmd) })
                 .get(COMMAND_TIMEOUT_S, TimeUnit.SECONDS)
-            if (exitCode == 0) {
+            if (exit == 0) {
                 lastReason = "shizuku_ok"
-                Log.i(TAG, "launch path=SHIZUKU_FREEFORM pkg=$pkg")
+                Log.i(
+                    TAG,
+                    "launch path=SHIZUKU_FREEFORM pkg=$pkg taskId=$taskId " +
+                        "restore=${if (taskId > 0) "existing_task" else "new_task"}"
+                )
                 true
             } else {
-                lastReason = "shizuku_am_start_exit_$exitCode"
-                Log.w(TAG, "shizuku am start exit=$exitCode")
+                lastReason = "shizuku_am_start_exit_$exit"
+                Log.w(TAG, "shizuku am start exit=$exit pkg=$pkg")
                 false
             }
         } catch (t: Throwable) {
             lastReason = "shizuku_binder_error"
             Log.w(TAG, "shizuku freeform launch failed: ${t.message}")
             false
+        }
+    }
+
+    /** Runs a shell command for its exit code; never throws (errors logged, -1). */
+    private fun execShellExit(svc: IFreeformShellService, cmd: String): Int = try {
+        executor
+            .submit(Callable<Int> { svc.amStart(cmd) })
+            .get(COMMAND_TIMEOUT_S, TimeUnit.SECONDS)
+    } catch (t: Throwable) {
+        Log.w(TAG, "shizuku exec failed ($cmd): ${t.message}")
+        -1
+    }
+
+    /** Best-effort task-id probe via dumpsys; -1 when nothing is found or it fails. */
+    private fun probeTaskId(svc: IFreeformShellService, pkg: String): Int {
+        return try {
+            val out: String = executor
+                .submit(
+                    Callable<String> {
+                        svc.run("dumpsys activity activities | grep -F \"$pkg\" | tail -n 5")
+                    }
+                )
+                .get(DUMP_TIMEOUT_S, TimeUnit.SECONDS)
+            val ids = Regex("\\bt(\\d+)")
+                .findAll(out)
+                .map { it.groupValues[1].toInt() }
+                .toList()
+            ids.lastOrNull() ?: -1
+        } catch (t: Throwable) {
+            Log.w(TAG, "task probe failed: ${t.message}")
+            -1
         }
     }
 }

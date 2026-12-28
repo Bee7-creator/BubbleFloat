@@ -15,7 +15,9 @@ import java.util.concurrent.TimeUnit
  * - offers a default constructor (older Shizuku) AND a Context constructor
  *   (Shizuku v13+ UserService reflects on the Context constructor first);
  * - implements the reserved destroy() transaction (16777114) for cleanup;
- * - amStart(...) returns the exact Int exit code of the shell command.
+ * - amStart(...) returns the exact Int exit code of the shell command;
+ * - run(...) returns the (bounded) combined stdout+stderr of a shell command,
+ *   used for the `dumpsys activity activities` task-id probe.
  */
 class FreeformShellService : IFreeformShellService.Stub {
 
@@ -32,7 +34,7 @@ class FreeformShellService : IFreeformShellService.Stub {
         System.exit(0)
     }
 
-    /** Runs a shell command (used for `am start --windowingMode 5 ...`); returns the exit code. */
+    /** Runs a shell command (used for `am start ...` / `am stack move-task ...`); returns the exit code. */
     override fun amStart(command: String): Int {
         Log.i(TAG, "amStart: $command")
         return try {
@@ -45,6 +47,36 @@ class FreeformShellService : IFreeformShellService.Stub {
         } catch (t: Throwable) {
             Log.w(TAG, "amStart failed: ${t.message}")
             -1
+        }
+    }
+
+    /**
+     * Runs a shell command and returns its combined stdout+stderr (bounded at
+     * ~64 KB / 2000 lines). Used for the best-effort task-id probe via
+     * `dumpsys activity activities`; never throws.
+     */
+    override fun run(command: String): String {
+        Log.i(TAG, "run: $command")
+        return try {
+            val proc = ProcessBuilder("sh", "-c", command)
+                .redirectErrorStream(true)
+                .start()
+            val out = StringBuilder()
+            val reader = proc.inputStream.bufferedReader()
+            var lines = 0
+            while (lines < 2000) {
+                val line = reader.readLine() ?: break
+                if (out.length < 64_000) out.appendLine(line)
+                lines++
+            }
+            if (!proc.waitFor(5, TimeUnit.SECONDS)) {
+                Log.w(TAG, "run timed out")
+                proc.destroy()
+            }
+            out.toString()
+        } catch (t: Throwable) {
+            Log.w(TAG, "run failed: ${t.message}")
+            ""
         }
     }
 

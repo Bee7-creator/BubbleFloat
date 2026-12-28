@@ -6,8 +6,9 @@
     android:fillViewport="true">
 
     <!-- aShell-You-inspired low-credit dashboard: dark Material 3 cards, small
-         build badge, Overlay/Shizuku status chips, service controls. The root
-         gets the system-bar top inset applied from MainActivity. -->
+         build badge, Overlay/Shizuku/Accessibility status chips, service controls.
+         Test bubbles are removed: the app only parks real floating windows. The
+         root gets the system-bar top inset applied from MainActivity. -->
     <LinearLayout
         android:id="@+id/root"
         android:layout_width="match_parent"
@@ -109,6 +110,36 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
+                <!-- Accessibility (corner parking) status row: opt-in service. -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/accessChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_chip"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="@string/chip_off"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:text="@string/card_accessibility"
+                        android:textColor="@color/text_dim"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
                 <Button
                     android:id="@+id/btnOverlayPermission"
                     android:layout_width="match_parent"
@@ -122,6 +153,13 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="@string/request_shizuku" />
+
+                <Button
+                    android:id="@+id/btnAccess"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/request_accessibility" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -187,13 +225,6 @@
                     android:text="@string/start_service" />
 
                 <Button
-                    android:id="@+id/btnSpawn"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/spawn_test_bubbles" />
-
-                <Button
                     android:id="@+id/btnClearAll"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -207,7 +238,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="@string/test_bubbles_note"
+            android:text="@string/real_bubbles_note"
             android:textColor="@color/text_dim"
             android:textSize="12sp" />
     </LinearLayout>

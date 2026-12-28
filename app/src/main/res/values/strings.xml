@@ -1,22 +1,26 @@
 <resources>
     <string name="app_name">BubbleFloat</string>
-    <string name="prototype_hint">Prototype: floating app bubbles overlay</string>
+    <string name="prototype_hint">Real freeform windows parked as floating bubbles</string>
     <string name="build_badge">build %1$s \u00b7 %2$s</string>
     <string name="grant_overlay">Grant overlay permission</string>
+    <string name="request_shizuku">Request Shizuku access</string>
+    <string name="request_accessibility">Enable corner parking</string>
     <string name="mode_separate">SEPARATE \u2014 one bubble per parked app</string>
     <string name="mode_single_dock">SINGLE_DOCK \u2014 one dock with quick-pick list</string>
     <string name="start_service">Start bubble service</string>
     <string name="stop_service">Stop bubble service</string>
-    <string name="spawn_test_bubbles">Spawn Test Bubbles</string>
     <string name="clear_all_bubbles">Clear all bubbles</string>
     <string name="toast_cleared">All bubbles cleared</string>
     <string name="notif_clear_all">Clear all bubbles</string>
-    <string name="no_apps_found">No launchable non-system apps found</string>
-    <string name="test_bubbles_note">Test bubbles are manual parks: tap Spawn Test Bubbles to park an app as a bubble, tap a bubble to launch it, long-press it to remove the park.</string>
-    <string name="request_shizuku">Request Shizuku access</string>
+    <string name="real_bubbles_note">Drag a freeform window into a screen corner to park it as a bubble (opt-in Accessibility). Tap a bubble to restore the parked app in its floating window \u2014 no refresh while ZUI keeps the task alive. Long-press a bubble to remove the park.</string>
+    <string name="request_shizuku_note_unused">unused</string>
     <string name="chip_ready">\u2022 Ready</string>
     <string name="chip_not_permitted">\u2022 Not permitted</string>
     <string name="chip_not_running">\u2022 Not running</string>
+    <string name="chip_on">\u2022 On</string>
+    <string name="chip_off">\u2022 Off</string>
+    <string name="corner_park_label">BubbleFloat corner parking</string>
+    <string name="corner_park_desc">Parks a freeform window dragged near a screen corner into a floating bubble and restores it on tap. Banking/UPI/payment apps are never inspected or parked.</string>
     <string name="card_permissions">Status &amp; permissions</string>
     <string name="card_service">Service</string>
     <string name="shizuku_not_installed">Shizuku app not installed. Install it from shizuku.rikka.app and start it (wireless debugging), then retry.</string>
@@ -26,5 +30,4 @@
     <string name="status_running">Service started \u2014 bubbles active (%1$d parked)</string>
     <string name="status_stopped">Service stopped</string>
     <string name="toast_started">Service started \u2014 bubbles active (%1$d parked)</string>
-    <string name="toast_spawned">Spawned %1$d test bubbles</string>
 </resources>

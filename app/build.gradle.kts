@@ -11,12 +11,12 @@ android {
         applicationId = "com.bee7.bubblefloat"
         minSdk = 26
         targetSdk = 35
-        // 0.01 sequence reset (next: 0.02, 0.03 ... until bumped). versionCode stays
-        // monotonic (4 > 3) because Android refuses to install a lower versionCode
-        // over an existing app; versionName carries the visible 0.01 sequence.
-        versionCode = 4
-        versionName = "0.01"
-        buildConfigField("String", "BUILD_TAG", "\"bf-0.01-reset-2026-12-28\"")
+        // 0.02 sequence (next: 0.03, 0.04 ... until bumped). versionCode stays
+        // monotonic (5 > 4) because Android refuses to install a lower versionCode
+        // over an existing app; versionName carries the visible 0.02 sequence.
+        versionCode = 5
+        versionName = "0.02"
+        buildConfigField("String", "BUILD_TAG", "\"bf-0.02-corner-park-2026-12-28\"")
     }
 
     buildFeatures {

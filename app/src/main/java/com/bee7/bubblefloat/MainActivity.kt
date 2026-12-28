@@ -1,7 +1,6 @@
 package com.bee7.bubblefloat
 
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
@@ -22,19 +21,22 @@ import rikka.shizuku.Shizuku
 
 /**
  * aShell-You-inspired low-credit dashboard: dark Material 3 cards, small build
- * badge pill, live status chips for Overlay + Shizuku, service controls.
+ * badge pill, live status chips for Overlay + Shizuku + Accessibility, service
+ * controls. Test bubbles are gone: the app only parks real floating windows via
+ * the opt-in corner-parking AccessibilityService.
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var modeGroup: RadioGroup
     private lateinit var permBtn: Button
     private lateinit var shizukuBtn: Button
+    private lateinit var accessBtn: Button
     private lateinit var toggleBtn: Button
-    private lateinit var spawnBtn: Button
     private lateinit var clearBtn: Button
     private lateinit var statusLine: TextView
     private lateinit var overlayChip: TextView
     private lateinit var shizukuChip: TextView
+    private lateinit var accessChip: TextView
     private lateinit var buildBadge: TextView
 
     /** Shizuku permission dialog result -> refresh the Shizuku chip live. */
@@ -52,6 +54,15 @@ class MainActivity : AppCompatActivity() {
      */
     private val shizukuBinderListener = Shizuku.OnBinderReceivedListener {
         Log.i(TAG, "shizuku binder received")
+        runOnUiThread { refreshChips() }
+    }
+
+    /**
+     * Shizuku server binder died (daemon stopped or killed) -> refresh the chip
+     * live so it flips to Not running immediately instead of on the next resume.
+     */
+    private val shizukuDeadListener = Shizuku.OnBinderDeadListener {
+        Log.w(TAG, "shizuku binder dead")
         runOnUiThread { refreshChips() }
     }
 
@@ -74,12 +85,13 @@ class MainActivity : AppCompatActivity() {
         modeGroup = findViewById(R.id.modeGroup)
         permBtn = findViewById(R.id.btnOverlayPermission)
         shizukuBtn = findViewById(R.id.btnShizuku)
+        accessBtn = findViewById(R.id.btnAccess)
         toggleBtn = findViewById(R.id.btnToggleService)
-        spawnBtn = findViewById(R.id.btnSpawn)
         clearBtn = findViewById(R.id.btnClearAll)
         statusLine = findViewById(R.id.statusLine)
         overlayChip = findViewById(R.id.overlayChip)
         shizukuChip = findViewById(R.id.shizukuChip)
+        accessChip = findViewById(R.id.accessChip)
         buildBadge = findViewById(R.id.buildBadge)
 
         // Small build badge pill: every APK reports its own version + build tag.
@@ -107,6 +119,16 @@ class MainActivity : AppCompatActivity() {
                 ShizukuFreeformLauncher.Status.NOT_RUNNING -> openShizukuApp()
             }
             refreshChips()
+        }
+
+        accessBtn.setOnClickListener {
+            // Corner parking is opt-in: send the user to the accessibility settings
+            // screen (also refreshes when they come back, via onResume).
+            try {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (t: Throwable) {
+                Log.w(TAG, "open accessibility settings failed: ${t.message}")
+            }
         }
 
         toggleBtn.setOnClickListener {
@@ -139,31 +161,6 @@ class MainActivity : AppCompatActivity() {
             refreshUi()
         }
 
-        spawnBtn.setOnClickListener {
-            val pkgs = firstLaunchableApps(TEST_BUBBLE_COUNT)
-            if (pkgs.isEmpty()) {
-                Toast.makeText(this, R.string.no_apps_found, Toast.LENGTH_SHORT).show()
-            } else {
-                try {
-                    startForegroundService(
-                        serviceIntent(BubbleOverlayService.ACTION_SPAWN)
-                            .putStringArrayListExtra(
-                                BubbleOverlayService.EXTRA_PACKAGES,
-                                ArrayList(pkgs)
-                            )
-                    )
-                    Toast.makeText(
-                        this,
-                        getString(R.string.toast_spawned, pkgs.size),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } catch (t: Throwable) {
-                    Log.e(TAG, "spawn failed", t)
-                    Toast.makeText(this, "Spawn failed: ${t.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-
         clearBtn.setOnClickListener {
             try {
                 startService(serviceIntent(BubbleOverlayService.ACTION_CLEAR_ALL))
@@ -193,16 +190,23 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Live Shizuku sync: the chip flips the moment the daemon binder appears
-        // (addBinderReceivedListener) or the permission dialog is answered.
+        // Live Shizuku sync, all three listeners: the chip flips the moment the
+        // daemon binder appears (received) or dies (dead), and right after the
+        // permission dialog is answered (permission result).
         try {
             Shizuku.addBinderReceivedListener(shizukuBinderListener)
         } catch (t: Throwable) {
             Log.w(TAG, "addBinderReceivedListener failed: ${t.message}")
         }
         try {
+            Shizuku.addBinderDeadListener(shizukuDeadListener)
+        } catch (t: Throwable) {
+            Log.w(TAG, "addBinderDeadListener failed: ${t.message}")
+        }
+        try {
             Shizuku.addRequestPermissionResultListener(shizukuPermListener)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "addRequestPermissionResultListener failed: ${t.message}")
         }
     }
 
@@ -210,6 +214,10 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         try {
             Shizuku.removeBinderReceivedListener(shizukuBinderListener)
+        } catch (_: Throwable) {
+        }
+        try {
+            Shizuku.removeBinderDeadListener(shizukuDeadListener)
         } catch (_: Throwable) {
         }
         try {
@@ -223,6 +231,10 @@ class MainActivity : AppCompatActivity() {
         // Keep Start/Stop + parked count synced without polling: the service pushes
         // this callback whenever isRunning / parkedCount changes.
         BubbleOverlayService.uiSync = { runOnUiThread { refreshUi() } }
+        // Re-run the full status refresh (Overlay + Shizuku diagnostics +
+        // Accessibility) every time the dashboard comes back to the foreground,
+        // e.g. after granting the daemon permission or enabling corner parking in
+        // the accessibility settings screen.
         refreshChips()
         refreshUi()
     }
@@ -232,7 +244,7 @@ class MainActivity : AppCompatActivity() {
         BubbleOverlayService.uiSync = null
     }
 
-    /** Refreshes both status chips: Overlay (canDrawOverlays) + Shizuku daemon state. */
+    /** Refreshes all status chips: Overlay, Shizuku (with diagnostics), Accessibility. */
     private fun refreshChips() {
         val overlayGranted = Settings.canDrawOverlays(this)
         styleChip(
@@ -255,6 +267,12 @@ class MainActivity : AppCompatActivity() {
                 ShizukuFreeformLauncher.Status.NOT_PERMITTED -> getColor(R.color.chip_warn)
                 ShizukuFreeformLauncher.Status.NOT_RUNNING -> getColor(R.color.chip_off)
             }
+        )
+        val accessEnabled = CornerParkAccessibilityService.isEnabled(this)
+        styleChip(
+            accessChip,
+            getString(if (accessEnabled) R.string.chip_on else R.string.chip_off),
+            if (accessEnabled) getColor(R.color.chip_ready) else getColor(R.color.chip_warn)
         )
     }
 
@@ -292,7 +310,6 @@ class MainActivity : AppCompatActivity() {
         val granted = Settings.canDrawOverlays(this)
         permBtn.isEnabled = !granted
         toggleBtn.isEnabled = granted
-        spawnBtn.isEnabled = granted
         clearBtn.isEnabled = BubbleOverlayService.isRunning && BubbleOverlayService.parkedCount > 0
         toggleBtn.text =
             if (BubbleOverlayService.isRunning) getString(R.string.stop_service)
@@ -305,19 +322,7 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
-    /** First [count] non-system launchable apps, used as test bubble targets. */
-    private fun firstLaunchableApps(count: Int): List<String> {
-        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return packageManager.queryIntentActivities(query, 0)
-            .filter { (it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
-            .map { it.activityInfo.packageName }
-            .filter { it != packageName }
-            .distinct()
-            .take(count)
-    }
-
     private companion object {
         private const val TAG = "BubbleFloat"
-        const val TEST_BUBBLE_COUNT = 3
     }
 }

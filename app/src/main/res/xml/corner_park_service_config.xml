@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal config for the opt-in CornerParkAccessibilityService: window state
+     + content change events only (debounced 300 ms), interactive window bounds
+     via flagRetrieveInteractiveWindows. No packageNames filter: the runtime
+     exclusion gate (banking/UPI/payment denylist) runs BEFORE any window access. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="300"
+    android:description="@string/corner_park_desc" />

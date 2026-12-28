@@ -52,6 +52,23 @@
                 android:value="floating app bubbles overlay (TYPE_APPLICATION_OVERLAY windows)" />
         </service>
 
+        <!-- Opt-in corner-parking AccessibilityService (OFF by default: the user
+             enables it in Settings > Accessibility; the dashboard exposes a chip
+             + enable button). Minimal XML config: window state / content change
+             events only, focused-window bounds only, payment apps never touched. -->
+        <service
+            android:name=".CornerParkAccessibilityService"
+            android:exported="false"
+            android:label="@string/corner_park_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/corner_park_service_config" />
+        </service>
+
         <!-- Shizuku provider: required so BubbleFloat appears in Shizuku's
              Authorized applications list and can bind the server binder. -->
         <provider
