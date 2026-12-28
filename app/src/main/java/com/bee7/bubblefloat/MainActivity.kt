@@ -17,6 +17,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.system.exitProcess
 import rikka.shizuku.Shizuku
 
 /**
@@ -39,6 +41,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var accessChip: TextView
     private lateinit var buildBadge: TextView
 
+    /**
+     * Consecutive taps on the Shizuku button while the chip shows Not running.
+     * The Shizuku server pushes its binder to an app process only when that
+     * process starts (BinderSender process/uid observers), and a ZUI warm reopen
+     * keeps the old process alive — so a stuck chip needs a process restart,
+     * offered after the second tap.
+     */
+    private var notRunningTaps = 0
+
     /** Shizuku permission dialog result -> refresh the Shizuku chip live. */
     private val shizukuPermListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -54,6 +65,7 @@ class MainActivity : AppCompatActivity() {
      */
     private val shizukuBinderListener = Shizuku.OnBinderReceivedListener {
         Log.i(TAG, "shizuku binder received")
+        notRunningTaps = 0
         runOnUiThread { refreshChips() }
     }
 
@@ -112,11 +124,31 @@ class MainActivity : AppCompatActivity() {
 
         shizukuBtn.setOnClickListener {
             when (ShizukuFreeformLauncher.status(this)) {
-                ShizukuFreeformLauncher.Status.READY ->
+                ShizukuFreeformLauncher.Status.READY -> {
+                    notRunningTaps = 0
                     Toast.makeText(this, R.string.chip_ready, Toast.LENGTH_SHORT).show()
-                ShizukuFreeformLauncher.Status.NOT_PERMITTED ->
+                }
+                ShizukuFreeformLauncher.Status.NOT_PERMITTED -> {
+                    notRunningTaps = 0
                     ShizukuFreeformLauncher.requestPermission()
-                ShizukuFreeformLauncher.Status.NOT_RUNNING -> openShizukuApp()
+                }
+                ShizukuFreeformLauncher.Status.NOT_RUNNING -> {
+                    // The server runs (Shizuku app is installed) but this process
+                    // never received the binder: Shizuku pushes the binder at
+                    // PROCESS START, and a ZUI warm reopen keeps the old process
+                    // alive, so nothing ever arrives. Recovery: open the Shizuku
+                    // app, hint the exact fix, and after the second consecutive
+                    // tap offer a clean process restart so the server can deliver.
+                    notRunningTaps++
+                    openShizukuApp()
+                    Toast.makeText(this, R.string.shizuku_restart_hint, Toast.LENGTH_LONG).show()
+                    Log.i(
+                        TAG,
+                        "shizuku recovery state=NOT_RUNNING taps=$notRunningTaps " +
+                            "action=open_manager+hint"
+                    )
+                    if (notRunningTaps >= 2) showRestartDialog()
+                }
             }
             refreshChips()
         }
@@ -242,6 +274,25 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         BubbleOverlayService.uiSync = null
+    }
+
+    /**
+     * Clean process restart: the ONLY deterministic way to make the Shizuku
+     * server deliver its binder (it pushes at process start via its process/uid
+     * observers; ZUI keeps the old process alive on warm reopens). After the
+     * relaunch the chip flips to Not permitted and one tap requests access,
+     * which registers BubbleFloat in Shizuku's authorized applications list.
+     */
+    private fun showRestartDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.shizuku_restart_title)
+            .setMessage(R.string.shizuku_restart_msg)
+            .setPositiveButton(R.string.shizuku_restart_ok) { _, _ ->
+                Log.i(TAG, "shizuku recovery action=process_restart")
+                exitProcess(0)
+            }
+            .setNegativeButton(R.string.shizuku_restart_cancel, null)
+            .show()
     }
 
     /** Refreshes all status chips: Overlay, Shizuku (with diagnostics), Accessibility. */

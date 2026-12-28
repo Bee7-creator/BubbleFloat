@@ -5,7 +5,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Shizuku: shell-identity access for the freeform launcher (no root). -->
+    <!-- Shizuku: shell-identity access for the freeform launcher (no root). This
+         uses-permission ALSO makes the app an eligible client for the Shizuku
+         server's BinderSender, which pushes the daemon binder to apps that
+         declare it. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
     <!-- Package visibility (Android 11+): launchable apps + Shizuku/Sui. -->
@@ -14,12 +17,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Shizuku manager (current + legacy package name) and Sui. The bogus
+             rikka.shizuku.provider authority query from 0.02 was removed: no
+             provider with that authority exists in the Shizuku app. -->
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="moe.shizuku.manager" />
         <package android:name="rikka.sui" />
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="rikka.shizuku.provider" />
     </queries>
 
     <application
@@ -54,8 +57,9 @@
 
         <!-- Opt-in corner-parking AccessibilityService (OFF by default: the user
              enables it in Settings > Accessibility; the dashboard exposes a chip
-             + enable button). Minimal XML config: window state / content change
-             events only, focused-window bounds only, payment apps never touched. -->
+             + enable button). Config: window state / content / WINDOWS_CHANGED
+             events (bounds churn = a freeform drag), interactive window bounds
+             only, payment apps never inspected or parked. -->
         <service
             android:name=".CornerParkAccessibilityService"
             android:exported="false"
@@ -69,14 +73,18 @@
                 android:resource="@xml/corner_park_service_config" />
         </service>
 
-        <!-- Shizuku provider: required so BubbleFloat appears in Shizuku's
-             Authorized applications list and can bind the server binder. -->
+        <!-- Shizuku provider: the Shizuku server delivers its binder to the app
+             process by calling THIS provider (authority must be exactly
+             ${applicationId}.shizuku). grantUriPermissions matches the official
+             sample declaration; without a working provider the server cannot
+             push the binder and the app never registers with Shizuku. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
             android:multiprocess="false"
             android:enabled="true"
             android:exported="true"
+            android:grantUriPermissions="true"
             android:permission="moe.shizuku.manager.permission.API_V23" />
     </application>
 </manifest>

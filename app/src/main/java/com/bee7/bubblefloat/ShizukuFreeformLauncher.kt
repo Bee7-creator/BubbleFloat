@@ -82,7 +82,12 @@ object ShizukuFreeformLauncher {
      * the daemon binder is unbound/dead. The package-visibility probe is used
      * only for the reason string, never to gate the status (it masked a bound
      * daemon before and left the dashboard stuck on "Not running").
-     * Logs exact diagnostics: `shizuku status binder=... perm=... reason=...`.
+     * Logs exact diagnostics: `shizuku status binder=... perm=... installed=... reason=...`.
+     *
+     * 0.03 note: binder=false with a running server means the server never
+     * DELIVERED the binder to this process (it pushes at process start via its
+     * process/uid observers; a ZUI warm reopen keeps the old process alive), so
+     * an explicit recovery hint is logged with the deterministic fix.
      */
     fun status(context: Context): Status {
         val installed = try {
@@ -118,7 +123,15 @@ object ShizukuFreeformLauncher {
             !perm -> Status.NOT_PERMITTED
             else -> Status.READY
         }
-        Log.i(TAG, "shizuku status binder=$binder perm=$perm reason=$reason")
+        Log.i(TAG, "shizuku status binder=$binder perm=$perm installed=$installed reason=$reason")
+        if (!binder && installed) {
+            Log.w(
+                TAG,
+                "shizuku recovery hint=binder_never_delivered " +
+                    "fix=server_pushes_binder_at_process_start; force_stop BubbleFloat " +
+                    "and reopen, or use Restart process (Shizuku button, second tap)"
+            )
+        }
         lastReason = when (st) {
             Status.READY -> "shizuku_ok"
             Status.NOT_PERMITTED -> "shizuku_not_permitted"

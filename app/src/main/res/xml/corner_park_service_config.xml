@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Minimal config for the opt-in CornerParkAccessibilityService: window state
-     + content change events only (debounced 300 ms), interactive window bounds
-     via flagRetrieveInteractiveWindows. No packageNames filter: the runtime
-     exclusion gate (banking/UPI/payment denylist) runs BEFORE any window access. -->
+<!-- Config for the opt-in CornerParkAccessibilityService. 0.03 fix: adding
+     typeWindowsChanged is what makes parking actually work on ZUI freeform —
+     dragging an existing freeform window changes WINDOW BOUNDS only (no view
+     content change, no new window state), so the 0.02 event set never fired
+     during a drag and parked stayed 0. typeWindowsChanged fires on window
+     bounds churn, i.e. exactly during the drag. flagRetrieveInteractiveWindows
+     keeps getWindows()/window bounds available. No packageNames filter: the
+     runtime exclusion gate (banking/UPI/payment denylist) runs BEFORE any
+     window access. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"

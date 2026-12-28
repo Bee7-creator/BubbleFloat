@@ -24,6 +24,11 @@
     <string name="card_accessibility">Corner parking (Accessibility)</string>
     <string name="card_service">Service</string>
     <string name="shizuku_not_installed">Shizuku app not installed. Install it from shizuku.rikka.app and start it (wireless debugging), then retry.</string>
+    <string name="shizuku_restart_hint">Shizuku is running, but this process never received its binder. Shizuku pushes the binder when an app process starts \u2014 force-stop BubbleFloat and reopen it, or tap the Shizuku button again to restart the process.</string>
+    <string name="shizuku_restart_title">Restart the BubbleFloat process?</string>
+    <string name="shizuku_restart_msg">The Shizuku server delivers its binder to an app process only when that process starts. A warm reopen on ZUI keeps the old process alive, so the binder never arrives and the chip stays on Not running. Restarting the process lets the server deliver the binder: BubbleFloat then registers with Shizuku, the chip flips to Not permitted, and one tap requests access so the app appears in Shizuku\u2019s authorized list.</string>
+    <string name="shizuku_restart_ok">Restart process</string>
+    <string name="shizuku_restart_cancel">Not now</string>
     <string name="notif_channel">Bubble overlay</string>
     <string name="notif_title">BubbleFloat running</string>
     <string name="notif_text">Tap to stop the overlay service</string>
