@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">BubbleFloat</string>
+    <string name="prototype_hint">Prototype: floating app bubbles overlay</string>
+    <string name="grant_overlay">Grant overlay permission</string>
+    <string name="mode_separate">SEPARATE — one bubble per parked app</string>
+    <string name="mode_single_dock">SINGLE_DOCK — one dock with quick-pick list</string>
+    <string name="start_service">Start bubble service</string>
+    <string name="stop_service">Stop bubble service</string>
+    <string name="spawn_test_bubbles">Spawn Test Bubbles</string>
+    <string name="no_apps_found">No launchable non-system apps found</string>
+    <string name="notif_channel">Bubble overlay</string>
+    <string name="notif_title">BubbleFloat running</string>
+    <string name="notif_text">Tap to stop the overlay service</string>
+</resources>
