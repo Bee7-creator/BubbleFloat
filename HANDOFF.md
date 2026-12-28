@@ -1,113 +1,107 @@
-# BubbleFloat — Handoff (credit-limit tracker)
+# BubbleFloat — Handoff (0.02 corner parking)
 
 ## Current Goal
-Android tablet overlay "bubble" app (Kotlin, minSdk 26, targetSdk 35) for parking running apps
-as draggable floating bubbles. Version sequence was reset to **0.01** with an aShell-You-inspired
-dark Material 3 dashboard and live Overlay/Shizuku state chips. Next step: on-device verification
-of the 0.01 build on the Lenovo Idea Tab Pro (green CI APK, chip/daemon sync, Spawn/Clear All).
+Android tablet overlay "bubble" app (Kotlin, minSdk 26, targetSdk 35) for the Lenovo Idea Tab
+Pro (ZUI): park running freeform windows as draggable bubbles with the app's real icon, and
+restore the live task (no cold refresh) on bubble tap via Shizuku (shell identity, no root).
+Version sequence: **0.02**, versionCode **5**, BUILD_TAG `bf-0.02-corner-park-2026-12-28`.
+Spawn Test Bubbles is GONE — the app only deals with real floating windows/tasks.
 
-Scope constraints: AccessibilityService, direct root calls, background polling, UPI/banking hooks,
-and CI workflow changes remain banned. Shizuku stays authorized (freeform launches via shell
-identity, no root).
+Scope constraints unchanged: no direct root calls, no background polling loops, no UPI/banking
+hooks, no CI workflow changes, no heavy UI redesigns.
 
-## Version sequence (reset this step)
-- versionName restarts at **0.01**; next bumps are 0.02, 0.03, ... until the owner bumps again.
-- versionCode is **4** (kept monotonic: Android refuses to install a lower versionCode over an
-  existing install, so 4 > 3 lets the 0.01 APK install straight over 0.3.0-shizuku-build3 without
-  an uninstall).
-- BUILD_TAG `bf-0.01-reset-2026-12-28`.
+## Version sequence
+- versionName **0.02**; next bumps 0.03, 0.04 ... until the owner bumps again.
+- versionCode **5** (monotonic: 5 > 4, installs straight over the 0.01 build, no uninstall).
 
-## Completed Files / Commits
-- Commit 1 (`616b191`): `HANDOFF.md` — initializes `main` in the previously empty repo.
-- Commit 2 (`627800e`): prototype source, one commit — build files, manifest, MainActivity
-  (overlay-permission button, start/stop toggle, SEPARATE/SINGLE_DOCK selector, spawn test
-  bubbles), BubbleOverlayService (TYPE_APPLICATION_OVERLAY windows, drag + edge snap,
-  dock + quick-pick panel, long-press remove), resources.
-- Commit 3 (`afb3c87`): Android 14/15 FGS specialUse crash fix + status indicator
-  (startForeground typed overload, addView overlay-permission guards, parkedCount counter).
-- Commit 4 (`72c3a35`): dashboard polish — edge-to-edge top insets, live-synced Start/Stop +
-  parked count (service callback, no polling), Material 3 spacing, visible build badge,
-  "manual parks" note, lower spawn (~22% screen height, min 96dp), Clear all bubbles
-  (dashboard button + notification action). versionCode 2 / 0.2.0-parking-build2.
-- Commit 5 (`7b49ab6`): **Shizuku freeform launch**
-  - Gradle: `dev.rikka.shizuku:api:13.1.5` + `dev.rikka.shizuku:provider:13.1.5`;
-    Manifest: `moe.shizuku.manager.permission.API_V23` permission, `rikka.shizuku.ShizukuProvider`
-    registered as `${applicationId}.shizuku` (API_V23-guarded), `<queries>` for Shizuku/Sui —
-    BubbleFloat appears in Shizuku → Authorized applications.
-  - `IFreeformShellService.aidl` (`int amStart(String command) = 1;` + reserved
-    `void destroy() = 16777114;`) and `FreeformShellService.kt` (Shizuku user service, shell
-    identity) executing `am start --user 0 --windowingMode 5 -n <component>`.
-  - `ShizukuFreeformLauncher.kt`: status detection, requestPermission, bindUserService with
-    bounded await, clean fallback; logs `launch path=SHIZUKU_FREEFORM` vs `FALLBACK_NORMAL`.
-  - MainActivity: "Request Shizuku access" button + status line; BubbleOverlayService routes
-    bubble and dock/panel taps through the launcher.
-- Commit 6 (`263cdb1`): fix `:app:compileDebugKotlin` — enable `buildFeatures { aidl = true }`
-  (commit 7b49ab6 added the AIDL file without the flag, CI run 52228221237 was red);
-  harden FreeformShellService constructors and the Callable<Int> exit-code check.
-- Commit 7 (this commit — hash assigned on push): **0.01 sequence reset + aShell-You-style
-  dashboard + state-sync fixes**
-  - `app/build.gradle.kts`: versionCode 4, versionName `0.01`, BUILD_TAG
-    `bf-0.01-reset-2026-12-28`; the 0.01 sequence (next 0.02, 0.03, ...) is logged here.
-  - `themes.xml` → `Theme.Material3.Dark.NoActionBar`; `colors.xml` dark palette
-    (card_dark / text_bright / text_dim / chip_ready / chip_warn / chip_off); new
-    `drawable/bg_chip.xml` pill; `activity_main.xml`: low-credit aShell-You-inspired dark
-    Material 3 look — full-dark theme, two rounded cards ("Status & permissions",
-    "Service"), small build badge pill `build 0.01 · bf-0.01-reset-2026-12-28`, status
-    chips for Overlay and Shizuku (`• Ready` / `• Not permitted` / `• Not running`),
-    Start/Stop + parked count, Spawn Test Bubbles, Clear All. Top insets still applied to
-    the root from MainActivity. No custom shape animations, no extra sections, no workflow
-    edits.
-  - MainActivity: live Shizuku + overlay state sync — `Shizuku.addBinderReceivedListener`
-    (registered onStart, removed onStop) refreshes the Shizuku chip the moment the daemon
-    binder appears; `Shizuku.OnRequestPermissionResultListener` refreshes after the grant
-    dialog; chip state itself comes from `Shizuku.pingBinder()` +
-    `Shizuku.checkSelfPermission()` via `ShizukuFreeformLauncher.status()`; the Overlay
-    chip tracks `Settings.canDrawOverlays` and refreshes onResume/onPause of the settings
-    screen. Service `uiSync` callback keeps Start/Stop + parked count live (unchanged).
-  - `ShizukuFreeformLauncher`: new `lastReason` records why a freeform attempt did not take
-    the Shizuku path: `shizuku_not_running` / `shizuku_not_permitted` /
-    `shizuku_no_launch_intent` / `shizuku_bind_failed` / `shizuku_am_start_exit_N` /
-    `shizuku_binder_error` (or `shizuku_ok`).
-  - `BubbleOverlayService.launchApp()`: guard — when SYSTEM_ALERT_WINDOW is off, launches
-    are blocked with `reason=overlay_permission_off`; every fallback logs
-    `launch path=FALLBACK_NORMAL pkg=... reason=...` under tag `BubbleFloat`.
-  - No AccessibilityService, no root calls, no polling, no UPI hooks;
-    `.github/workflows/android-debug.yml` was NOT touched.
+## Completed Files / Commits (history)
+- `616b191` HANDOFF init; `627800e` prototype source; `afb3c87` Android 14/15 FGS specialUse fix;
+- `72c3a35` dashboard polish + Clear all; `7b49ab6` Shizuku freeform launch (AIDL user service);
+- `263cdb1` AIDL build-feature fix; `0469a63` 0.01 sequence reset + dark Material 3 dashboard.
+
+## Commit 8 (`5f39bd1`) — 0.02: real bubbles only + Shizuku status sync fix + restore-without-refresh
+- `app/build.gradle.kts`: versionCode 5, versionName `0.02`, BUILD_TAG `bf-0.02-corner-park-2026-12-28`.
+- Spawn Test Bubbles removed completely: button + strings (`spawn_test_bubbles`,
+  `toast_spawned`, `no_apps_found`, `test_bubbles_note`) + `ACTION_SPAWN`/`EXTRA_PACKAGES` +
+  `firstLaunchableApps()`/`TEST_BUBBLE_COUNT` in MainActivity. New `ACTION_PARK` +
+  `EXTRA_PACKAGE` in BubbleOverlayService (used by the accessibility service; excluded
+  packages are re-checked there as a second line of defense).
+- Shizuku status fix (`ShizukuFreeformLauncher.status`): every call guarded behind
+  `Shizuku.pingBinder()`; `checkSelfPermission()` only runs when the binder is alive; the
+  Shizuku app-package probe no longer gates the status (it masked a bound daemon and left the
+  chip stuck on `• Not running` while Shizuku was running + authorized — the reported bug).
+  Diagnostics logged on EVERY check: `shizuku status binder=... perm=... reason=...`
+  (reasons: `ok` / `shizuku_app_missing` / `binder_not_bound_or_dead` / `permission_not_granted`).
+- MainActivity: registers `addBinderReceivedListener` + `addBinderDeadListener` +
+  `addRequestPermissionResultListener` in `onStart`, removes all three in `onStop`, and
+  re-runs the full status refresh (Overlay + Shizuku + Accessibility chips) in `onResume`.
+- Restore without refresh (`ShizukuFreeformLauncher.launchFreeform`):
+  1. best-effort task probe — new AIDL method `String run(String command) = 2` returns
+     bounded stdout; runs `dumpsys activity activities | grep -F "<pkg>" | tail -n 5` and
+     parses the last `t<id>` task-id token;
+  2. live task found → `am stack move-task <id> 5 true` (no restart; non-zero exit only
+     logged, e.g. if ZUI rejects the syntax);
+  3. always: `am start --user 0 --windowingMode 5 --activity-reorder-to-front -n <component>`
+     — raises the existing instance WITHOUT recreating it while ZUI keeps the task alive.
+  User service `.version(2)` so Shizuku restarts the service process for the new AIDL method.
+  Logs `launch path=SHIZUKU_FREEFORM pkg=... taskId=... restore=existing_task|new_task`.
+  `FALLBACK_NORMAL` path unchanged (`reason=...` always logged).
+- Opt-in `CornerParkAccessibilityService` (OFF by default; user enables it in Settings →
+  Accessibility; dashboard adds one Accessibility chip + "Enable corner parking" button that
+  opens the settings screen). Minimal config `res/xml/corner_park_service_config.xml`
+  (window state + content change events, 300 ms debounce, `flagRetrieveInteractiveWindows`).
+  Event-driven ONLY — no polling: on each (non-excluded) event it reads the focused
+  application window bounds; if the window is not fullscreen and its center sits in the
+  corner drop zone (18% of both dimensions), it parks the package via `ACTION_PARK` and
+  minimizes with `GLOBAL_ACTION_HOME` (no kill — ZUI keeps the freeform task alive so the
+  bubble tap restores it). Banking/UPI/payment denylist (keyword match: bank, pay, upi,
+  wallet, finance, bhim, phonepe, paytm, gpay, mobikwik, freecharge, cred, sbi, hdfc, icici,
+  kotak, axisbank, yono, paypal, cashapp, venmo, zelle) is checked BEFORE any window access,
+  plus ZUI/launcher/systemui/inputmethod exclusions; BubbleOverlayService re-checks.
+- Clear all bubbles: unchanged, works from the dashboard and the notification action.
+- Manifest: `.CornerParkAccessibilityService` declared with
+  `android.permission.BIND_ACCESSIBILITY_SERVICE`, intent filter, meta-data XML; nothing
+  else changed; `.github/workflows/android-debug.yml` NOT touched.
+- Commit 9 (this commit): strings fix (`card_accessibility` was referenced by the layout but
+  missing — would have broken `processDebugResources`) + this HANDOFF rewrite.
 
 ## Remaining Steps
-- CI: wait for this commit's GitHub Actions run to go green (`assembleDebug`) and produce the
-  0.01 APK.
-- On-device: install the 0.01 APK over the previous build (versionCode 4 > 3, no uninstall
-  needed); confirm the badge shows `build 0.01 · bf-0.01-reset-2026-12-28`.
-- Verify state sync: start/stop the Shizuku daemon (wireless debugging) and watch the Shizuku
-  chip flip live between `• Ready` / `• Not permitted` / `• Not running`; grant/revoke overlay
-  permission and watch the Overlay chip + button states.
-- Verify launch paths: tap a bubble → floating window + Logcat `BubbleFloat`:
-  `launch path=SHIZUKU_FREEFORM`; stop Shizuku → tap again → normal full-screen launch with
-  `launch path=FALLBACK_NORMAL` and `reason=shizuku_not_running`, no crash.
-- Verify Spawn Test Bubbles and Clear All still work from the new cards.
-- Task-minimize: add a minimize/restore affordance so a launched freeform task can be
-  re-parked into its bubble (tap-driven only).
-- Recents tracking: keep the parked list in sync with launched freeform tasks (tap actions
-  only, no background polling).
-- Optional follow-up: sized freeform launch bounds via an IActivityTaskManager binder call
-  if the default `--windowingMode 5` sizing is unsuitable on the tablet.
+- CI: wait for the 5f39bd1 / follow-up run to go green (`assembleDebug`) and upload
+  `BubbleFloat-debug-apk` (0.02, versionCode 5).
+- On-device (Idea Tab Pro): install over 0.01 (5 > 4, no uninstall); confirm badge
+  `build 0.02 · bf-0.02-corner-park-2026-12-28`.
+- Verify Shizuku chip: start/stop the daemon and watch the chip flip live; if it ever
+  sticks, capture Logcat (tag `BubbleFloat`): the line
+  `shizuku status binder=<true|false> perm=<true|false> reason=<...>` is the diagnosis.
+- Verify restore: park an app (see below), then tap the bubble → expect
+  `launch path=SHIZUKU_FREEFORM pkg=... taskId=<id> restore=existing_task` and NO cold
+  refresh (ZUI kept the task); stop Shizuku → tap → `launch path=FALLBACK_NORMAL ... reason=shizuku_not_running`.
+- Verify corner parking: enable it in Settings → Accessibility ("BubbleFloat corner
+  parking"), start the bubble service, drag a freeform window into a screen corner →
+  Logcat `corner park pkg=... bounds=...` then `corner park pkg=... action=GLOBAL_HOME`,
+  bubble appears with the real icon; tapping restores the window.
+- Verify exclusions: a banking/UPI app dragged into a corner must NOT be parked
+  (no `corner park` line) and never inspected.
+- Verify Clear all bubbles from dashboard + notification.
 
 ## Known Blockers
-- No Gradle wrapper committed (binary JAR cannot be pushed via the GitHub API); CI workflow
-  and Android Studio handle builds.
-- The Shizuku user service needs a running Shizuku server; if the server dies mid-session the
-  launcher falls back to normal launches automatically (logged with reason=...), never crashes.
-- Freeform support still depends on the OEM build; `--windowingMode 5` is forced regardless of
-  the developer "freeform windows" setting, but some OEM builds may still refuse it.
-- versionCode is kept monotonic (4) while versionName restarts at 0.01: Android blocks
-  installing a lower versionCode over an existing install, so a versionCode reset to 1 would
-  force an uninstall first.
-- History note: the FIRST Shizuku build (run 52228221237 on 7b49ab6) was red — missing
-  `buildFeatures { aidl = true }` (fixed in commit 6). Verify each new run is green before
+- No Gradle wrapper committed (binary JAR cannot be pushed via the GitHub API); CI and
+  Android Studio handle builds.
+- Corner parking is a window-bounds heuristic on TYPE_WINDOW_STATE_CHANGED /
+  TYPE_WINDOW_CONTENT_CHANGED events (300 ms debounce, 3 s per-package cooldown): ZUI may
+  not emit an event exactly when a drag finishes, so a park can land on the next window
+  event instead; re-focusing an already-cornered window parks it (by design). If too
+  eager, raise PARK_COOLDOWN_MS / shrink CORNER_ZONE_FRACTION (both in the service).
+- `am stack move-task <id> 5 true` syntax can differ on OEM builds; a non-zero exit is
+  logged (`restore move-task id=... exit=...`) and ignored — the reorder-to-front
+  `am start` is the reliable restore path.
+- The dumpsys task probe is best-effort; if parsing yields nothing, restore falls through
+  to a plain freeform start (`restore=new_task`).
+- Shizuku user service needs a running Shizuku server; if it dies mid-session the launcher
+  falls back to normal launches automatically (logged with reason=...), never crashes.
+- History note: first Shizuku build (run 52228221237 on 7b49ab6) was red — missing
+  `buildFeatures { aidl = true }` (fixed in 263cdb1). Verify each new run is green before
   installing an APK.
-- On-device verification for this commit is pending; report crashes with Logcat output
-  (tag `BubbleFloat`) for a follow-up patch.
 
 ## Exact Resume Command
 ```

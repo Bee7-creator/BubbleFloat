@@ -13,7 +13,6 @@
     <string name="toast_cleared">All bubbles cleared</string>
     <string name="notif_clear_all">Clear all bubbles</string>
     <string name="real_bubbles_note">Drag a freeform window into a screen corner to park it as a bubble (opt-in Accessibility). Tap a bubble to restore the parked app in its floating window \u2014 no refresh while ZUI keeps the task alive. Long-press a bubble to remove the park.</string>
-    <string name="request_shizuku_note_unused">unused</string>
     <string name="chip_ready">\u2022 Ready</string>
     <string name="chip_not_permitted">\u2022 Not permitted</string>
     <string name="chip_not_running">\u2022 Not running</string>
@@ -22,6 +21,7 @@
     <string name="corner_park_label">BubbleFloat corner parking</string>
     <string name="corner_park_desc">Parks a freeform window dragged near a screen corner into a floating bubble and restores it on tap. Banking/UPI/payment apps are never inspected or parked.</string>
     <string name="card_permissions">Status &amp; permissions</string>
+    <string name="card_accessibility">Corner parking (Accessibility)</string>
     <string name="card_service">Service</string>
     <string name="shizuku_not_installed">Shizuku app not installed. Install it from shizuku.rikka.app and start it (wireless debugging), then retry.</string>
     <string name="notif_channel">Bubble overlay</string>
