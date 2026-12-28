@@ -3,6 +3,7 @@
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Package visibility (Android 11+): needed to list launchable apps. -->
@@ -29,9 +30,18 @@
             </intent-filter>
         </activity>
 
-        <!-- Overlay windows are TYPE_APPLICATION_OVERLAY; no restricted FGS type used. -->
+        <!-- Fix: on Android 14+ (targetSdk 35) startForegroundService() requires a declared
+             foreground service type, otherwise the system throws
+             ForegroundServiceTypeException and the app crashes when the user taps
+             "Start bubble service". specialUse + PROPERTY_SPECIAL_USE_FGS_SUBTYPE
+             documents the overlay-bubble use case. -->
         <service
             android:name=".BubbleOverlayService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="floating app bubbles overlay (TYPE_APPLICATION_OVERLAY windows)" />
+        </service>
     </application>
 </manifest>

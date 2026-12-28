@@ -11,4 +11,8 @@
     <string name="notif_channel">Bubble overlay</string>
     <string name="notif_title">BubbleFloat running</string>
     <string name="notif_text">Tap to stop the overlay service</string>
+    <string name="status_running">Service started — bubbles active (%1$d parked)</string>
+    <string name="status_stopped">Service stopped</string>
+    <string name="toast_started">Service started — bubbles active (%1$d parked)</string>
+    <string name="toast_spawned">Spawned %1$d test bubbles</string>
 </resources>

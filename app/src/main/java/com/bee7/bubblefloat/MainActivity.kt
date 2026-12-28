@@ -5,9 +5,11 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import android.widget.Button
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
@@ -17,6 +19,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var permBtn: Button
     private lateinit var toggleBtn: Button
     private lateinit var spawnBtn: Button
+    private lateinit var statusLine: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +29,7 @@ class MainActivity : AppCompatActivity() {
         permBtn = findViewById(R.id.btnOverlayPermission)
         toggleBtn = findViewById(R.id.btnToggleService)
         spawnBtn = findViewById(R.id.btnSpawn)
+        statusLine = findViewById(R.id.statusLine)
 
         permBtn.setOnClickListener {
             startActivity(
@@ -39,15 +43,31 @@ class MainActivity : AppCompatActivity() {
         toggleBtn.setOnClickListener {
             val willRun = !BubbleOverlayService.isRunning
             if (willRun) {
-                startForegroundService(
-                    serviceIntent(BubbleOverlayService.ACTION_START)
-                        .putExtra(BubbleOverlayService.EXTRA_MODE, currentMode())
-                )
+                try {
+                    startForegroundService(
+                        serviceIntent(BubbleOverlayService.ACTION_START)
+                            .putExtra(BubbleOverlayService.EXTRA_MODE, currentMode())
+                    )
+                    Toast.makeText(
+                        this,
+                        getString(R.string.toast_started, BubbleOverlayService.parkedCount),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (t: Throwable) {
+                    Log.e(TAG, "startForegroundService failed", t)
+                    Toast.makeText(this, "Start failed: ${t.message}", Toast.LENGTH_LONG).show()
+                }
             } else {
-                startService(serviceIntent(BubbleOverlayService.ACTION_STOP))
+                try {
+                    startService(serviceIntent(BubbleOverlayService.ACTION_STOP))
+                } catch (t: Throwable) {
+                    Log.e(TAG, "stop failed", t)
+                    Toast.makeText(this, "Stop failed: ${t.message}", Toast.LENGTH_LONG).show()
+                }
             }
             toggleBtn.text =
                 getString(if (willRun) R.string.stop_service else R.string.start_service)
+            refreshUi()
         }
 
         spawnBtn.setOnClickListener {
@@ -55,13 +75,23 @@ class MainActivity : AppCompatActivity() {
             if (pkgs.isEmpty()) {
                 Toast.makeText(this, R.string.no_apps_found, Toast.LENGTH_SHORT).show()
             } else {
-                startForegroundService(
-                    serviceIntent(BubbleOverlayService.ACTION_SPAWN)
-                        .putStringArrayListExtra(
-                            BubbleOverlayService.EXTRA_PACKAGES,
-                            ArrayList(pkgs)
-                        )
-                )
+                try {
+                    startForegroundService(
+                        serviceIntent(BubbleOverlayService.ACTION_SPAWN)
+                            .putStringArrayListExtra(
+                                BubbleOverlayService.EXTRA_PACKAGES,
+                                ArrayList(pkgs)
+                            )
+                    )
+                    Toast.makeText(
+                        this,
+                        getString(R.string.toast_spawned, pkgs.size),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (t: Throwable) {
+                    Log.e(TAG, "spawn failed", t)
+                    Toast.makeText(this, "Spawn failed: ${t.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
 
@@ -100,6 +130,12 @@ class MainActivity : AppCompatActivity() {
         toggleBtn.text =
             if (BubbleOverlayService.isRunning) getString(R.string.stop_service)
             else getString(R.string.start_service)
+        statusLine.text =
+            if (BubbleOverlayService.isRunning) {
+                getString(R.string.status_running, BubbleOverlayService.parkedCount)
+            } else {
+                getString(R.string.status_stopped)
+            }
     }
 
     /** First [count] non-system launchable apps, used as test bubble targets. */
@@ -114,6 +150,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        private const val TAG = "BubbleFloat"
         const val TEST_BUBBLE_COUNT = 3
     }
 }

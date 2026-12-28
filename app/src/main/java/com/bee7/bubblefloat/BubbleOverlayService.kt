@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
@@ -15,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -52,6 +54,11 @@ class BubbleOverlayService : Service() {
 
         @Volatile
         var isRunning: Boolean = false
+            private set
+
+        /** Live parked-app count for the activity status indicator. */
+        @Volatile
+        var parkedCount: Int = 0
             private set
     }
 
@@ -103,6 +110,7 @@ class BubbleOverlayService : Service() {
                 }
                 Log.i(TAG, "spawn requested: apps=$apps")
                 if (added) relayoutForMode()
+                parkedCount = apps.size
             }
             else -> applyMode(intent?.getStringExtra(EXTRA_MODE)) // ACTION_START or restart
         }
@@ -137,6 +145,12 @@ class BubbleOverlayService : Service() {
 
     private fun addBubble(pkg: String) {
         if (bubbles.any { it.pkg == pkg }) return
+        // Guard: never crash the service when the overlay permission is missing or
+        // was revoked while the service runs.
+        if (!Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "overlay permission missing; cannot add bubble for $pkg")
+            return
+        }
         val view = buildBubbleView(iconFor(pkg) ?: packageManager.defaultActivityIcon)
         val lp = overlayParams(bubbleSizePx, bubbleSizePx)
         lp.x = 0
@@ -312,6 +326,7 @@ class BubbleOverlayService : Service() {
             val b = bubbles.removeAt(idx)
             safeRemove(b.view)
             apps.remove(b.pkg)
+            parkedCount = apps.size
             Log.i(TAG, "bubble removed pkg=${b.pkg}")
             if (mode == MODE_SEPARATE) restackSeparate()
         } else if (dock?.view == v) {
@@ -324,6 +339,11 @@ class BubbleOverlayService : Service() {
 
     private fun ensureDock() {
         if (dock != null) return
+        // Guard: overlay permission may have been revoked mid-session.
+        if (!Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "overlay permission missing; cannot add dock")
+            return
+        }
         val dm = resources.displayMetrics
         val margin = (8 * dm.density).toInt()
         val lp = overlayParams(bubbleSizePx, bubbleSizePx)
@@ -351,6 +371,11 @@ class BubbleOverlayService : Service() {
             Log.i(TAG, "no apps parked; panel stays hidden")
             return
         }
+        // Guard: overlay permission may have been revoked mid-session.
+        if (!Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "overlay permission missing; cannot add panel")
+            return
+        }
         val dm = resources.displayMetrics
         val density = dm.density
         val item = (44 * density).toInt()
@@ -367,6 +392,7 @@ class BubbleOverlayService : Service() {
             child.setOnClickListener { launchApp(pkg) }
             child.setOnLongClickListener {
                 apps.remove(pkg)
+                parkedCount = apps.size
                 Log.i(TAG, "panel item removed pkg=$pkg")
                 hidePanel()
                 showPanel()
@@ -520,7 +546,26 @@ class BubbleOverlayService : Service() {
             .setContentIntent(stopPi)
             .setOngoing(true)
             .build()
-        startForeground(NOTIF_ID, notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // Android 14+: the typed overload is required to match the manifest's
+            // specialUse declaration; wrapped safely in case an OEM build rejects it.
+            try {
+                startForeground(
+                    NOTIF_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } catch (t: Throwable) {
+                Log.w(TAG, "typed startForeground failed (${t.message}); retrying untyped")
+                try {
+                    startForeground(NOTIF_ID, notification)
+                } catch (t2: Throwable) {
+                    Log.w(TAG, "startForeground failed entirely: ${t2.message}")
+                }
+            }
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
     }
 
     override fun onDestroy() {
@@ -529,6 +574,7 @@ class BubbleOverlayService : Service() {
         bubbles.clear()
         removeDockAndPanel()
         apps.clear()
+        parkedCount = 0
         isRunning = false
         Log.i(TAG, "service destroyed")
         super.onDestroy()
