@@ -121,12 +121,12 @@ class CornerParkAccessibilityService : AccessibilityService() {
 
         // Scan ALL application windows (bounds metadata only). Freeform drags
         // churn window bounds without touching view content, so relying on the
-        // focused window alone (0.02) missed every drag.
+        // focused window alone (0.02) missed every drag. TYPE_APPLICATION only:
+        // AccessibilityWindowInfo has no TYPE_BASE_APPLICATION constant (that
+        // name exists on WindowManager.LayoutParams, not here).
         val candidates = mutableListOf<Candidate>()
         for (w in windows) {
-            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION &&
-                w.type != AccessibilityWindowInfo.TYPE_BASE_APPLICATION
-            ) continue
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val b = Rect()
             w.getBoundsInScreen(b)
             if (b.isEmpty) continue
