@@ -11,8 +11,14 @@ android {
         applicationId = "com.bee7.bubblefloat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-prototype"
+        // Bumped so every APK is distinct on-device (versionCode 2 = parking step).
+        versionCode = 2
+        versionName = "0.2.0-parking-build2"
+        buildConfigField("String", "BUILD_TAG", "\"bf-park-2026-12-28\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

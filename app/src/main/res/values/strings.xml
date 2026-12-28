@@ -1,18 +1,23 @@
 <resources>
     <string name="app_name">BubbleFloat</string>
     <string name="prototype_hint">Prototype: floating app bubbles overlay</string>
+    <string name="build_badge">build %1$s \u00b7 %2$s</string>
     <string name="grant_overlay">Grant overlay permission</string>
-    <string name="mode_separate">SEPARATE — one bubble per parked app</string>
-    <string name="mode_single_dock">SINGLE_DOCK — one dock with quick-pick list</string>
+    <string name="mode_separate">SEPARATE \u2014 one bubble per parked app</string>
+    <string name="mode_single_dock">SINGLE_DOCK \u2014 one dock with quick-pick list</string>
     <string name="start_service">Start bubble service</string>
     <string name="stop_service">Stop bubble service</string>
     <string name="spawn_test_bubbles">Spawn Test Bubbles</string>
+    <string name="clear_all_bubbles">Clear all bubbles</string>
+    <string name="toast_cleared">All bubbles cleared</string>
+    <string name="notif_clear_all">Clear all bubbles</string>
     <string name="no_apps_found">No launchable non-system apps found</string>
+    <string name="test_bubbles_note">Test bubbles are manual parks: tap Spawn Test Bubbles to park an app as a bubble, tap a bubble to launch it, long-press it to remove the park.</string>
     <string name="notif_channel">Bubble overlay</string>
     <string name="notif_title">BubbleFloat running</string>
     <string name="notif_text">Tap to stop the overlay service</string>
-    <string name="status_running">Service started — bubbles active (%1$d parked)</string>
+    <string name="status_running">Service started \u2014 bubbles active (%1$d parked)</string>
     <string name="status_stopped">Service stopped</string>
-    <string name="toast_started">Service started — bubbles active (%1$d parked)</string>
+    <string name="toast_started">Service started \u2014 bubbles active (%1$d parked)</string>
     <string name="toast_spawned">Spawned %1$d test bubbles</string>
 </resources>

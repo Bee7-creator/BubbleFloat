@@ -6,12 +6,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -19,17 +23,40 @@ class MainActivity : AppCompatActivity() {
     private lateinit var permBtn: Button
     private lateinit var toggleBtn: Button
     private lateinit var spawnBtn: Button
+    private lateinit var clearBtn: Button
     private lateinit var statusLine: TextView
+    private lateinit var buildBadge: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Edge-to-edge: draw behind the system bars and pad the root with the real
+        // top inset, so the header/title is never clipped by the status bar.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
         setContentView(R.layout.activity_main)
+
+        val root = findViewById<View>(R.id.root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
 
         modeGroup = findViewById(R.id.modeGroup)
         permBtn = findViewById(R.id.btnOverlayPermission)
         toggleBtn = findViewById(R.id.btnToggleService)
         spawnBtn = findViewById(R.id.btnSpawn)
+        clearBtn = findViewById(R.id.btnClearAll)
         statusLine = findViewById(R.id.statusLine)
+        buildBadge = findViewById(R.id.buildBadge)
+
+        // Visible build badge: every APK reports its own version + build tag.
+        buildBadge.text = getString(
+            R.string.build_badge,
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "?",
+            BuildConfig.BUILD_TAG
+        )
 
         permBtn.setOnClickListener {
             startActivity(
@@ -95,12 +122,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        clearBtn.setOnClickListener {
+            try {
+                startService(serviceIntent(BubbleOverlayService.ACTION_CLEAR_ALL))
+                Toast.makeText(this, R.string.toast_cleared, Toast.LENGTH_SHORT).show()
+            } catch (t: Throwable) {
+                Log.e(TAG, "clear all failed", t)
+                Toast.makeText(this, "Clear failed: ${t.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+
         modeGroup.setOnCheckedChangeListener { _, _ ->
             if (BubbleOverlayService.isRunning) {
-                startForegroundService(
-                    serviceIntent(BubbleOverlayService.ACTION_SET_MODE)
-                        .putExtra(BubbleOverlayService.EXTRA_MODE, currentMode())
-                )
+                try {
+                    startForegroundService(
+                        serviceIntent(BubbleOverlayService.ACTION_SET_MODE)
+                            .putExtra(BubbleOverlayService.EXTRA_MODE, currentMode())
+                    )
+                } catch (t: Throwable) {
+                    Log.e(TAG, "set mode failed", t)
+                }
             }
         }
 
@@ -109,7 +150,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Keep Start/Stop + parked count synced without polling: the service pushes
+        // this callback whenever isRunning / parkedCount changes.
+        BubbleOverlayService.uiSync = { runOnUiThread { refreshUi() } }
         refreshUi()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        BubbleOverlayService.uiSync = null
     }
 
     private fun currentMode(): String =
@@ -127,6 +176,7 @@ class MainActivity : AppCompatActivity() {
         permBtn.isEnabled = !granted
         toggleBtn.isEnabled = granted
         spawnBtn.isEnabled = granted
+        clearBtn.isEnabled = BubbleOverlayService.isRunning && BubbleOverlayService.parkedCount > 0
         toggleBtn.text =
             if (BubbleOverlayService.isRunning) getString(R.string.stop_service)
             else getString(R.string.start_service)

@@ -12,6 +12,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -47,6 +48,7 @@ class BubbleOverlayService : Service() {
         const val ACTION_STOP = "com.bee7.bubblefloat.action.STOP"
         const val ACTION_SET_MODE = "com.bee7.bubblefloat.action.SET_MODE"
         const val ACTION_SPAWN = "com.bee7.bubblefloat.action.SPAWN"
+        const val ACTION_CLEAR_ALL = "com.bee7.bubblefloat.action.CLEAR_ALL"
         const val EXTRA_MODE = "extra_mode"
         const val EXTRA_PACKAGES = "extra_packages"
         const val MODE_SEPARATE = "SEPARATE"
@@ -60,6 +62,10 @@ class BubbleOverlayService : Service() {
         @Volatile
         var parkedCount: Int = 0
             private set
+
+        /** UI sync hook: the service pushes state changes to the activity (no polling). */
+        @Volatile
+        var uiSync: (() -> Unit)? = null
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -71,6 +77,7 @@ class BubbleOverlayService : Service() {
     private var dockPanel: LinearLayout? = null
     private var bubbleSizePx = 0
     private var gapPx = 0
+    private var spawnTopPx = 0
     private lateinit var wm: WindowManager
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -81,6 +88,10 @@ class BubbleOverlayService : Service() {
         val density = resources.displayMetrics.density
         bubbleSizePx = (56 * density).toInt()
         gapPx = (8 * density).toInt()
+        // Bubbles spawn lower on the right edge (below the status bar / header area).
+        spawnTopPx = (resources.displayMetrics.heightPixels * 0.22f)
+            .toInt()
+            .coerceAtLeast((96 * density).toInt())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -95,6 +106,7 @@ class BubbleOverlayService : Service() {
             startInForeground()
             isRunning = true
             Log.i(TAG, "service started")
+            notifyUi()
         }
 
         when (intent?.action) {
@@ -111,6 +123,16 @@ class BubbleOverlayService : Service() {
                 Log.i(TAG, "spawn requested: apps=$apps")
                 if (added) relayoutForMode()
                 parkedCount = apps.size
+                notifyUi()
+            }
+            ACTION_CLEAR_ALL -> {
+                hidePanel()
+                bubbles.forEach { safeRemove(it.view) }
+                bubbles.clear()
+                apps.clear()
+                parkedCount = 0
+                Log.i(TAG, "all bubbles cleared")
+                notifyUi()
             }
             else -> applyMode(intent?.getStringExtra(EXTRA_MODE)) // ACTION_START or restart
         }
@@ -153,8 +175,12 @@ class BubbleOverlayService : Service() {
         }
         val view = buildBubbleView(iconFor(pkg) ?: packageManager.defaultActivityIcon)
         val lp = overlayParams(bubbleSizePx, bubbleSizePx)
-        lp.x = 0
-        lp.y = 0
+        // Park initially on the lower right edge; restackSeparate() then spreads
+        // the stack downward from spawnTopPx with a short slide animation.
+        val dm = resources.displayMetrics
+        val margin = (8 * dm.density).toInt()
+        lp.x = dm.widthPixels - bubbleSizePx - margin
+        lp.y = spawnTopPx
         try {
             wm.addView(view, lp)
         } catch (t: Throwable) {
@@ -165,12 +191,12 @@ class BubbleOverlayService : Service() {
         attachGestures(view) { launchApp(pkg) }
     }
 
-    /** SEPARATE mode: stack bubbles non-overlapping along the right edge. */
+    /** SEPARATE mode: stack bubbles non-overlapping along the right edge, starting lower. */
     private fun restackSeparate() {
         val dm = resources.displayMetrics
         val margin = (8 * dm.density).toInt()
         val targetX = dm.widthPixels - bubbleSizePx - margin
-        var y = margin
+        var y = spawnTopPx
         bubbles.forEach { b ->
             val dx = targetX - b.params.x
             val dy = y - b.params.y
@@ -329,6 +355,7 @@ class BubbleOverlayService : Service() {
             parkedCount = apps.size
             Log.i(TAG, "bubble removed pkg=${b.pkg}")
             if (mode == MODE_SEPARATE) restackSeparate()
+            notifyUi()
         } else if (dock?.view == v) {
             Log.i(TAG, "dock removed; stopping service")
             stopSelf()
@@ -396,6 +423,7 @@ class BubbleOverlayService : Service() {
                 Log.i(TAG, "panel item removed pkg=$pkg")
                 hidePanel()
                 showPanel()
+                notifyUi()
                 true
             }
         }
@@ -524,6 +552,16 @@ class BubbleOverlayService : Service() {
         }
     }
 
+    /** Pushes a state change (isRunning / parkedCount) to the activity, no polling. */
+    private fun notifyUi() {
+        handler.post {
+            try {
+                uiSync?.invoke()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
@@ -539,11 +577,24 @@ class BubbleOverlayService : Service() {
             Intent(this, BubbleOverlayService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val clearPi = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, BubbleOverlayService::class.java).setAction(ACTION_CLEAR_ALL),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notif_title))
             .setContentText(getString(R.string.notif_text))
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(stopPi)
+            .addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(this, android.R.drawable.ic_menu_delete),
+                    getString(R.string.notif_clear_all),
+                    clearPi
+                ).build()
+            )
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -576,6 +627,7 @@ class BubbleOverlayService : Service() {
         apps.clear()
         parkedCount = 0
         isRunning = false
+        notifyUi()
         Log.i(TAG, "service destroyed")
         super.onDestroy()
     }
