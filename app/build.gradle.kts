@@ -11,12 +11,12 @@ android {
         applicationId = "com.bee7.bubblefloat"
         minSdk = 26
         targetSdk = 35
-        // 0.03 fix build. versionCode stays monotonic (6 > 5) because Android
+        // 0.04 build. versionCode stays monotonic (7 > 6) because Android
         // refuses to install a lower versionCode over an existing app;
-        // versionName carries the visible 0.0x sequence (next: 0.04 ...).
-        versionCode = 6
-        versionName = "0.03"
-        buildConfigField("String", "BUILD_TAG", "\"bf-0.03-corner-park-fix-2026-12-28\"")
+        // versionName carries the visible 0.0x sequence (next: 0.05 ...).
+        versionCode = 7
+        versionName = "0.04"
+        buildConfigField("String", "BUILD_TAG", "\"bf-0.04-park-guard-diagnostics-2026-12-30\"")
     }
 
     buildFeatures {
