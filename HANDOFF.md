@@ -19,9 +19,16 @@ hooks, no CI workflow changes, no UI theme changes (dashboard layout untouched i
 - `72c3a35` dashboard polish + Clear all; `7b49ab6` Shizuku freeform launch (AIDL user service);
 - `263cdb1` AIDL build-feature fix; `0469a63` 0.01 sequence reset + dark Material 3 dashboard;
 - `5f39bd1` 0.02 corner parking (real bubbles only, Shizuku status sync, restore-without-refresh);
-- `2ccddb5` 0.02 strings fix + HANDOFF rewrite.
+- `2ccddb5` 0.02 strings fix + HANDOFF rewrite;
+- `4f489e6` **0.03 corner-park fix** (Shizuku binder delivery recovery + ZUI freeform window
+  events) — the commit below;
+- `4235de0` 0.03 compile fix: dropped the nonexistent `AccessibilityWindowInfo.TYPE_BASE_APPLICATION`
+  reference (CI run 52251597202 was red with `Unresolved reference: TYPE_BASE_APPLICATION` on
+  `:app:compileDebugKotlin`); the exact CI toolchain was reproduced locally (Gradle 8.7 + AGP
+  8.5.2 + Kotlin 1.9.24, compileSdk 35) and the fix builds `app-debug.apk` green; CI run 11
+  confirmed. Detection behavior unchanged (freeform app windows report TYPE_APPLICATION).
 
-## 0.03 (this commit) — why 0.02 failed on device and what changed
+## 0.03 (`4f489e6` + `4235de0`) — why 0.02 failed on device and what changed
 Observed on the Idea Tab Pro with build 0.02: Accessibility On with the service connected
 (0 parked), Shizuku 13.6.adb running with 9 authorized apps, but BubbleFloat missing from
 Shizuku's list and the chip stuck on `• Not running`; dragging a freeform window into a
@@ -70,10 +77,10 @@ Changes:
   (fired on window bounds churn = the drag itself); `flagRetrieveInteractiveWindows` keeps
   window bounds available; 300 ms debounce kept.
 - `CornerParkAccessibilityService`: every qualifying event now scans ALL application windows
-  (`TYPE_APPLICATION` + `TYPE_BASE_APPLICATION`) — bounds metadata only, view content is
-  never read — instead of only the focused one; fullscreen-sized windows are filtered;
-  screen geometry uses `WindowManager.maximumWindowMetrics.bounds` on R+ (the service-context
-  displayMetrics can differ on ZUI and would silently shrink the corner zones).
+  (`TYPE_APPLICATION`) — bounds metadata only, view content is never read — instead of only
+  the focused one; fullscreen-sized windows are filtered; screen geometry uses
+  `WindowManager.maximumWindowMetrics.bounds` on R+ (the service-context displayMetrics can
+  differ on ZUI and would silently shrink the corner zones).
   Corner-zone verdicts are logged for every detected floating package (rate-limited to one
   line per package per 250 ms):
   `corner probe pkg=... zone=TL|TR|BL|BR focused=... bounds=[l,t][r,b]`.
@@ -135,6 +142,9 @@ Changes:
 ## Known Blockers
 - No Gradle wrapper committed (binary JAR cannot be pushed via the GitHub API); CI and
   Android Studio handle builds.
+- Resource references must be self-checked BEFORE every push (card_accessibility broke CI
+  once; TYPE_BASE_APPLICATION broke it once). When a run goes red, reproduce locally:
+  `git clone ... && gradle wrapper --gradle-version 8.7 && ./gradlew :app:assembleDebug`.
 - If the Restart-process flow is skipped, a server started AFTER BubbleFloat's process was
   created can still leave the chip on `• Not running` until a force-stop or restart — this
   is Shizuku's delivery design, not a BubbleFloat bug; the recovery hint is logged every time.
